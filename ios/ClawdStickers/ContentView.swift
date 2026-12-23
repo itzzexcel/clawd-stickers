@@ -155,6 +155,14 @@ struct ContentView: View {
                             )
                         }
                     }
+
+                    if let ghUrl = URL(string: "https://github.com/itzzexcel/clawd-stickers") {
+                        Link("Built by @itzzexcel · GitHub", destination: ghUrl)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 8)
+                    }
                 }
                 .padding()
             }

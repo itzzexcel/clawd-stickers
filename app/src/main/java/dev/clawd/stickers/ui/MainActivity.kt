@@ -567,6 +567,18 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = theme.dp(12) })
 
+        val creditFooter = TextView(this).apply {
+            text = "Built by @itzzexcel · GitHub"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(theme.mutedFg)
+            gravity = Gravity.CENTER
+            setPadding(theme.dp(8), theme.dp(16), theme.dp(8), theme.dp(8))
+            setOnClickListener { openExternalUrl("https://github.com/itzzexcel/clawd-stickers") }
+        }
+        content.addView(creditFooter, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
@@ -989,6 +1001,23 @@ class MainActivity : Activity() {
     }
 
     private fun openExternalUrl(url: String) {
+        val tgDeepLink = when {
+            url.startsWith("https://t.me/addstickers/") ->
+                "tg://addstickers?set=" + url.removePrefix("https://t.me/addstickers/")
+            url.startsWith("https://t.me/") -> {
+                val domain = url.removePrefix("https://t.me/").substringBefore('/').substringBefore('?')
+                if (domain.isNotBlank()) "tg://resolve?domain=$domain" else null
+            }
+            else -> null
+        }
+        if (tgDeepLink != null) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tgDeepLink)))
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Fall back to HTTPS URL below.
+            }
+        }
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {

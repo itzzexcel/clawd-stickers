@@ -48,7 +48,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install xcodegen & ninja
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen ninja cmake
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+          unzip -qo /tmp/xcodegen.zip -d /tmp/xcodegen
+          sudo /tmp/xcodegen/xcodegen/install.sh /usr/local
+          curl -fsSL https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-mac.zip -o /tmp/ninja.zip
+          unzip -qo /tmp/ninja.zip -d /tmp/ninja
+          sudo install -m 755 /tmp/ninja/ninja /usr/local/bin/ninja
+          command -v cmake >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install cmake
+          xcodegen --version && ninja --version && cmake --version
       - name: Cross-compile C++20 clawd-core for iOS arm64
         run: chmod +x ios/scripts/build_core_ios.sh && ./ios/scripts/build_core_ios.sh
       - name: Generate Xcode project & build unsigned IPA

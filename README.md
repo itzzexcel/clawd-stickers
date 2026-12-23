@@ -1,5 +1,7 @@
 # Clawd Stickers — C++20 Core for Android & iOS (WhatsApp & Telegram)
 
+> Created by **[@itzzexcel](https://github.com/itzzexcel)**
+
 Cross-platform sticker downloader, converter, and previewer powered by a shared **C++20 engine** (`clawd-core` + Google **`libwebp` v1.5.0** + **`zlib`**). Downloads official Clawd sticker repositories directly onto your phone, converts them **100% on-device**, lets you preview every animation live, and exports straight into **WhatsApp** and **Telegram**.
 
 No sticker media is bundled in this repository — everything is fetched from upstream GitHub sources at runtime.
@@ -64,9 +66,10 @@ ctest --test-dir core/build --output-on-failure
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-## Licenses & Attribution
+## Credits & Licenses
 
-- App & `clawd-core` code: **MIT** (see [LICENSE](LICENSE))
+- **Created & maintained by**: **[@itzzexcel](https://github.com/itzzexcel)**
+- App, `clawd-core`, & Telegram sticker packs: **MIT** (see [LICENSE](LICENSE))
 - [Clawd 400](https://github.com/khiqwq/clawd-400) by 风花叶 — **CC BY 4.0**
 - [ClawdMoji](https://github.com/afspies/ClawdMoji) — **MIT**
 - [libwebp](https://github.com/webmproject/libwebp) — **BSD-3-Clause**
