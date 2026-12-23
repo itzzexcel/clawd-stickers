@@ -185,7 +185,10 @@ class GifDecoderAndEncodersTest {
             }
         )
 
-        val batches = dev.clawd.stickers.export.TelegramExporter.buildBatches(packs)
+        val batches = dev.clawd.stickers.export.TelegramExporter.buildBatches(
+            packs,
+            maxPerPack = dev.clawd.stickers.export.TelegramExporter.MAX_ANIMATED_STICKERS_PER_PACK
+        )
         assertEquals(9, batches.size)
         assertEquals(listOf(50, 50, 50, 50, 50, 50, 50, 50, 8), batches.map { it.stickers.size })
         assertEquals("tg_batch_01", batches[0].id)

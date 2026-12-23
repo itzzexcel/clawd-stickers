@@ -329,15 +329,116 @@ class PackPreviewActivity : Activity() {
 
     private fun launchTelegram() {
         if (isExportingTelegram) return
+        if (pack.stickers.size <= TelegramExporter.SAFE_NATIVE_ANIMATED_PER_PACK) {
+            runDirectTelegramExport(staticPng = false, chunk = null)
+            return
+        }
+        showSinglePackTelegramDialog()
+    }
+
+    private fun showSinglePackTelegramDialog() {
+        val chunks = TelegramExporter.buildSinglePackChunks(pack)
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = theme.roundedBox(theme.cardBg, theme.borderColor, 16, 1)
+            setPadding(theme.dp(18), theme.dp(18), theme.dp(18), theme.dp(14))
+        }
+        card.addView(TextView(this).apply {
+            text = "Export ${pack.name}"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(theme.fgColor)
+        })
+        card.addView(TextView(this).apply {
+            text = "Telegram/Nekogram drops animated stickers above ~8–10 per direct send. Choose how to export these ${pack.stickers.size} stickers:"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(theme.mutedFg)
+            setPadding(0, theme.dp(4), 0, theme.dp(12))
+        })
+
+        val staticBtn = theme.makeButton("Send Static PNG to Telegram (Instant)", primary = true, heightDp = 42, textSizeSp = 13f).apply {
+            setOnClickListener {
+                dialog.dismiss()
+                runDirectTelegramExport(staticPng = true, chunk = null)
+            }
+        }
+        card.addView(staticBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
+        ).apply { bottomMargin = theme.dp(8) })
+
+        val botBtn = theme.makeButton("Open Bot API Uploader (in Home)", primary = false, heightDp = 40, textSizeSp = 12.5f).apply {
+            setOnClickListener {
+                dialog.dismiss()
+                startActivity(Intent(this@PackPreviewActivity, MainActivity::class.java).apply {
+                    putExtra(MainActivity.EXTRA_OPEN_TG_BOT_DIALOG, true)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                })
+            }
+        }
+        card.addView(botBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(40)
+        ).apply { bottomMargin = theme.dp(10) })
+
+        card.addView(TextView(this).apply {
+            text = "Or send animated (.tgs) in safe ≤8 chunks:"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(theme.mutedFg)
+            setPadding(0, 0, 0, theme.dp(6))
+        })
+        for (chunk in chunks) {
+            val rowBtn = theme.makeButton("${chunk.title} (${chunk.stickers.size} stickers)", primary = false, heightDp = 36, textSizeSp = 12f).apply {
+                setOnClickListener {
+                    dialog.dismiss()
+                    runDirectTelegramExport(staticPng = false, chunk = chunk)
+                }
+            }
+            card.addView(rowBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(36)
+            ).apply { bottomMargin = theme.dp(6) })
+        }
+
+        val closeBtn = theme.makeButton("Cancel", primary = false, heightDp = 36, textSizeSp = 12f).apply {
+            setOnClickListener { dialog.dismiss() }
+        }
+        card.addView(closeBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(36)
+        ).apply { topMargin = theme.dp(4) })
+
+        dialog.setContentView(card)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.90f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.show()
+    }
+
+    private fun runDirectTelegramExport(staticPng: Boolean, chunk: TelegramExporter.TelegramBatch?) {
+        if (isExportingTelegram) return
         isExportingTelegram = true
         exportStatusText.visibility = View.VISIBLE
-        exportStatusText.text = "Preparing Telegram .tgs stickers…"
+        exportStatusText.text = if (staticPng) {
+            "Rendering static 512×512 PNGs…"
+        } else {
+            "Preparing Telegram .tgs stickers…"
+        }
         refreshExportState()
 
         scope.launch {
             try {
-                val intent = TelegramExporter.exportPack(this@PackPreviewActivity, pack) { status ->
-                    runOnUiThread { exportStatusText.text = status }
+                val intent = when {
+                    staticPng -> TelegramExporter.exportStaticPngPack(this@PackPreviewActivity, pack) { status ->
+                        runOnUiThread { exportStatusText.text = status }
+                    }
+                    chunk != null -> TelegramExporter.exportBatch(this@PackPreviewActivity, chunk) { status ->
+                        runOnUiThread { exportStatusText.text = status }
+                    }
+                    else -> TelegramExporter.exportPack(this@PackPreviewActivity, pack) { status ->
+                        runOnUiThread { exportStatusText.text = status }
+                    }
                 }
                 isExportingTelegram = false
                 exportStatusText.visibility = View.GONE
@@ -345,7 +446,7 @@ class PackPreviewActivity : Activity() {
                 try {
                     startActivity(intent)
                 } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(this@PackPreviewActivity, "Telegram is not installed", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@PackPreviewActivity, "Telegram / Nekogram is not installed", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 isExportingTelegram = false

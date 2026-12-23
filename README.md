@@ -33,7 +33,10 @@ ios/                  # iOS app (SwiftUI + C ABI Bridging Header + WhatsApp/Tele
   - **Clawd 400** (`khiqwq/clawd-400`, CC BY 4.0) — 400 animated GIFs split into 15 packs
   - **ClawdMoji** (`afspies/ClawdMoji`, MIT) — latest tagged GitHub Release zip (falls back to `v1.0.0`)
 - **Animated pack preview & lightbox** on both Android (`AnimatedImageDrawable`) and iOS (`SwiftUI`)
-- **Merged Telegram batch export** — packs all 408 animated stickers into **9 packs of up to 50** (Telegram's animated `.tgs` limit; `200` is for Custom Emoji sets)
+- **3-mode Telegram export** (works around Telegram/Nekogram Android's `uploadMedia` burst flood bug):
+  - **Bot API (4×120 animated `.tgs`)**: sequential uploads with automatic HTTP 429 `retry_after` handling
+  - **Direct Static PNG (4×120)**: instant `512×512` PNG import with zero bot and zero flood limit
+  - **Direct Small (≤8 animated `.tgs`)**: chunked native intents safe against the ~10-sticker burst limit
 - **Adaptive shadcn/ui Zinc design** (light/dark) with Android 15–17 edge-to-edge insets
 - **CI/CD (`.github/workflows/build.yml`)**
   - `cpp-core-tests`: CMake + Ninja + CTest on Ubuntu

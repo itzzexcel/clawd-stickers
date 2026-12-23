@@ -107,7 +107,7 @@ enum PackExporter {
             if let tgs {
                 encoded.append([
                     "data": tgs.base64EncodedString(),
-                    "mime_type": "application/x-tgsticker",
+                    "mimeType": "application/x-tgsticker",
                     "emojis": [s.emoji]
                 ])
             }
@@ -115,6 +115,8 @@ enum PackExporter {
         let payload: [String: Any] = [
             "software": "ClawdStickers",
             "thumbnail": trayPNG.base64EncodedString(),
+            "isAnimated": true,
+            "isVideo": false,
             "stickers": encoded
         ]
         let json = try JSONSerialization.data(withJSONObject: payload, options: [])
