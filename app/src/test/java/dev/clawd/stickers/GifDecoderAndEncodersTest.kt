@@ -156,6 +156,42 @@ class GifDecoderAndEncodersTest {
         assertEquals("Chef flips veggies", nestedParsed[0].enName)
     }
 
+    @Test
+    fun telegramBatchBuilderMerges408StickersInto9PacksOfUpTo50() {
+        val packs = (1..15).map { idx ->
+            val count = if (idx <= 10) 27 else 26 // 270 + 130 = 400
+            dev.clawd.stickers.model.StickerPack(
+                identifier = "clawd_$idx",
+                name = "Clawd - Theme $idx (测试)",
+                publisher = "Clawd 400",
+                sourceId = "clawd400",
+                publisherWebsite = "",
+                licenseUrl = "",
+                trayImageFile = "tray.png",
+                stickers = (1..count).map { s ->
+                    dev.clawd.stickers.model.StickerEntry("s$s.webp", "🦀", "s$s", "")
+                }
+            )
+        } + dev.clawd.stickers.model.StickerPack(
+            identifier = "clawd_16_clawdmoji",
+            name = "ClawdMoji",
+            publisher = "ClawdMoji",
+            sourceId = "clawdmoji",
+            publisherWebsite = "",
+            licenseUrl = "",
+            trayImageFile = "tray.png",
+            stickers = (1..8).map { s ->
+                dev.clawd.stickers.model.StickerEntry("m$s.webp", "🦀", "m$s", "")
+            }
+        )
+
+        val batches = dev.clawd.stickers.export.TelegramExporter.buildBatches(packs)
+        assertEquals(9, batches.size)
+        assertEquals(listOf(50, 50, 50, 50, 50, 50, 50, 50, 8), batches.map { it.stickers.size })
+        assertEquals("tg_batch_01", batches[0].id)
+        assertEquals("Telegram Pack 9/9", batches[8].title)
+    }
+
     private fun buildTwoFrameTestGif(): ByteArray {
         val out = ByteArrayOutputStream()
         // Header

@@ -6,6 +6,10 @@ struct ContentView: View {
     @State private var isLoading = false
     @State private var status = ""
     @State private var packs: [IOSStickerPack] = []
+    @State private var selectedPreviewSticker: IOSStickerItem?
+    @State private var showTelegramBatches = false
+    @State private var tgStatus = ""
+    @State private var isExportingTG = false
     @State private var errorMessage: String?
 
     var body: some View {
@@ -61,6 +65,62 @@ struct ContentView: View {
                             .foregroundStyle(.red)
                     }
 
+                    if !packs.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 6) {
+                                Circle().fill(.green).frame(width: 8, height: 8)
+                                Text("Live Preview")
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text("\(packs.reduce(0) { $0 + $1.stickers.count }) stickers · tap any")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(packs) { pack in
+                                        if let featured = pack.stickers.first,
+                                           let img = UIImage(data: featured.webpData) {
+                                            Button {
+                                                selectedPreviewSticker = featured
+                                            } label: {
+                                                VStack(spacing: 4) {
+                                                    Image(uiImage: img)
+                                                        .resizable()
+                                                        .scaledToFit()
+                                                        .frame(width: 58, height: 58)
+                                                    Text(featured.name)
+                                                        .font(.caption2)
+                                                        .lineLimit(1)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                                .padding(8)
+                                                .frame(width: 84)
+                                                .background(Color(.tertiarySystemBackground))
+                                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                        let batches = PackExporter.buildTelegramBatches(from: packs)
+                        Button {
+                            showTelegramBatches = true
+                        } label: {
+                            Text("Export All to Telegram (\(batches.count) packs · ≤50)")
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
                     ForEach(packs) { pack in
                         NavigationLink {
                             PackPreviewView(pack: pack)
@@ -98,6 +158,79 @@ struct ContentView: View {
                     }
                 }
                 .padding()
+            }
+            .sheet(item: $selectedPreviewSticker) { sticker in
+                VStack(spacing: 14) {
+                    if let img = UIImage(data: sticker.webpData) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 220, height: 220)
+                            .padding()
+                            .background(Color(.secondarySystemBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    Text("\(sticker.emoji)  \(sticker.name)")
+                        .font(.headline)
+                    Text("512×512 · Animated WebP · \(String(format: "%.1f KB", Double(sticker.webpData.count) / 1024.0))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(24)
+                .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showTelegramBatches) {
+                let batches = PackExporter.buildTelegramBatches(from: packs)
+                let totalCount = packs.reduce(0) { $0 + $1.stickers.count }
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("\(totalCount) animated stickers merged into \(batches.count) packs of up to 50 (Telegram's animated .tgs limit; 200 is for custom emoji).")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if !tgStatus.isEmpty {
+                                Text(tgStatus)
+                                    .font(.caption.weight(.medium))
+                            }
+                            ForEach(batches) { batch in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(batch.title)
+                                            .font(.subheadline.weight(.medium))
+                                        Text(batch.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Send") {
+                                        Task {
+                                            isExportingTG = true
+                                            try? await PackExporter.exportBatchToTelegram(batch) { msg in
+                                                Task { @MainActor in tgStatus = msg }
+                                            }
+                                            isExportingTG = false
+                                            tgStatus = ""
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(.primary)
+                                    .disabled(isExportingTG)
+                                }
+                                .padding(12)
+                                .background(Color(.secondarySystemBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                            }
+                        }
+                        .padding()
+                    }
+                    .navigationTitle("Export All to Telegram")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { showTelegramBatches = false }
+                        }
+                    }
+                }
             }
         }
     }

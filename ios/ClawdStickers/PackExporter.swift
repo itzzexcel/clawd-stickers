@@ -1,8 +1,59 @@
 import Foundation
 import UIKit
 
+struct TelegramBatch: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let stickers: [IOSStickerItem]
+    let trayPNG: Data
+}
+
 /// Native iOS pasteboard exporters for WhatsApp and Telegram.
+/// Telegram limits animated (.tgs) sticker packs to 50 stickers each (200 is for Custom Emoji).
 enum PackExporter {
+
+    static let maxTelegramAnimatedStickers = 50
+
+    static func buildTelegramBatches(
+        from packs: [IOSStickerPack],
+        maxPerPack: Int = maxTelegramAnimatedStickers
+    ) -> [TelegramBatch] {
+        var flat: [(String, IOSStickerItem, Data)] = []
+        for p in packs {
+            let cleanTheme = p.name
+                .replacingOccurrences(of: "Clawd - ", with: "")
+                .replacingOccurrences(of: #"\s*\d+/\d+"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            for s in p.stickers {
+                flat.append((cleanTheme.isEmpty ? p.name : cleanTheme, s, p.trayPNG))
+            }
+        }
+        guard !flat.isEmpty else { return [] }
+
+        var batches: [TelegramBatch] = []
+        let totalBatches = Int(ceil(Double(flat.count) / Double(maxPerPack)))
+        for idx in 0..<totalBatches {
+            let start = idx * maxPerPack
+            let end = min(flat.count, start + maxPerPack)
+            let chunk = Array(flat[start..<end])
+            var seen: [String] = []
+            for item in chunk where !seen.contains(item.0) {
+                seen.append(item.0)
+            }
+            let summary = seen.count <= 3
+                ? seen.joined(separator: ", ")
+                : seen.prefix(3).joined(separator: ", ") + " +\(seen.count - 3)"
+            batches.append(TelegramBatch(
+                id: String(format: "tg_batch_%02d", idx + 1),
+                title: "Telegram Pack \(idx + 1)/\(totalBatches)",
+                subtitle: "\(chunk.count) stickers · \(summary)",
+                stickers: chunk.map { $0.1 },
+                trayPNG: chunk[0].2
+            ))
+        }
+        return batches
+    }
 
     static func exportToWhatsApp(_ pack: IOSStickerPack) throws {
         let payload: [String: Any] = [
@@ -29,9 +80,21 @@ enum PackExporter {
     }
 
     static func exportToTelegram(_ pack: IOSStickerPack, onStatus: @escaping (String) -> Void) async throws {
+        try await exportStickersToTelegram(pack.stickers, trayPNG: pack.trayPNG, onStatus: onStatus)
+    }
+
+    static func exportBatchToTelegram(_ batch: TelegramBatch, onStatus: @escaping (String) -> Void) async throws {
+        try await exportStickersToTelegram(batch.stickers, trayPNG: batch.trayPNG, onStatus: onStatus)
+    }
+
+    private static func exportStickersToTelegram(
+        _ stickers: [IOSStickerItem],
+        trayPNG: Data,
+        onStatus: @escaping (String) -> Void
+    ) async throws {
         var encoded: [[String: Any]] = []
-        for (idx, s) in pack.stickers.enumerated() {
-            onStatus("C++20 TGS (\(idx + 1)/\(pack.stickers.count))…")
+        for (idx, s) in stickers.enumerated() {
+            onStatus("C++20 TGS (\(idx + 1)/\(stickers.count))…")
             let raw = try Data(contentsOf: s.sourceURL)
             let tgs: Data?
             if s.sourceURL.pathExtension.lowercased() == "gif" {
@@ -51,7 +114,7 @@ enum PackExporter {
         }
         let payload: [String: Any] = [
             "software": "ClawdStickers",
-            "thumbnail": pack.trayPNG.base64EncodedString(),
+            "thumbnail": trayPNG.base64EncodedString(),
             "stickers": encoded
         ]
         let json = try JSONSerialization.data(withJSONObject: payload, options: [])

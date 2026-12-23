@@ -1,6 +1,7 @@
 package dev.clawd.stickers.ui
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -8,17 +9,32 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Typeface
+import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.clawd.stickers.model.StickerEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 /**
  * Shared shadcn/ui Zinc design tokens (adaptive light/dark) and native Android View helpers.
@@ -165,6 +181,101 @@ class ShadcnTheme(private val context: Context) {
                 )
             }
             insets
+        }
+    }
+
+    fun showStickerLightbox(
+        activity: Activity,
+        scope: CoroutineScope,
+        sticker: StickerEntry,
+        file: File,
+        onViewPack: (() -> Unit)? = null
+    ) {
+        val dialog = Dialog(activity).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = roundedBox(cardBg, borderColor, 16, 1)
+            setPadding(dp(20), dp(20), dp(20), dp(18))
+        }
+
+        val previewFrame = FrameLayout(activity).apply {
+            background = roundedBox(mutedBg, borderColor, 12, 1)
+        }
+        val iv = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        previewFrame.addView(iv, FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
+        card.addView(previewFrame, LinearLayout.LayoutParams(dp(224), dp(224)))
+
+        val sizeKb = if (file.exists()) String.format(Locale.US, "%.1f KB", file.length() / 1024.0) else "—"
+        card.addView(TextView(activity).apply {
+            text = "${sticker.emoji}  ${sticker.accessibilityText.ifBlank { sticker.imageFile }}"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(fgColor)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        card.addView(TextView(activity).apply {
+            text = "512×512 · Animated WebP · $sizeKb"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(mutedFg)
+            setPadding(0, 0, 0, dp(16))
+        })
+
+        var lightboxDrawable: Any? = null
+        val btnRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (onViewPack != null) {
+            val viewPackBtn = makeButton("View Pack →", primary = false, heightDp = 40, textSizeSp = 13f).apply {
+                setOnClickListener {
+                    dialog.dismiss()
+                    onViewPack()
+                }
+            }
+            btnRow.addView(viewPackBtn, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                rightMargin = dp(8)
+            })
+        }
+        val closeBtn = makeButton("Close", primary = true, heightDp = 40, textSizeSp = 13.5f).apply {
+            setOnClickListener { dialog.dismiss() }
+        }
+        btnRow.addView(closeBtn, LinearLayout.LayoutParams(0, dp(40), 1f))
+        card.addView(btnRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        dialog.setOnDismissListener {
+            if (Build.VERSION.SDK_INT >= 28 && lightboxDrawable is AnimatedImageDrawable) {
+                (lightboxDrawable as AnimatedImageDrawable).stop()
+            }
+        }
+        dialog.setContentView(card)
+        dialog.window?.setLayout(
+            (activity.resources.displayMetrics.widthPixels * 0.86f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.show()
+
+        scope.launch {
+            val drawable = withContext(Dispatchers.IO) {
+                loadAnimatedDrawable(activity, file)
+            }
+            if (dialog.isShowing && drawable != null) {
+                iv.setImageDrawable(drawable)
+                if (Build.VERSION.SDK_INT >= 28 && drawable is AnimatedImageDrawable) {
+                    drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                    drawable.start()
+                    lightboxDrawable = drawable
+                }
+            }
         }
     }
 

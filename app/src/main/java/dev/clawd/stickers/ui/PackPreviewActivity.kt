@@ -272,74 +272,7 @@ class PackPreviewActivity : Activity() {
     }
 
     private fun showLightbox(sticker: StickerEntry, file: File) {
-        val dialog = Dialog(this).apply {
-            requestWindowFeature(Window.FEATURE_NO_TITLE)
-            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = theme.roundedBox(theme.cardBg, theme.borderColor, 16, 1)
-            setPadding(theme.dp(20), theme.dp(20), theme.dp(20), theme.dp(18))
-        }
-
-        val previewFrame = FrameLayout(this).apply {
-            background = theme.roundedBox(theme.mutedBg, theme.borderColor, 12, 1)
-        }
-        val iv = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-        previewFrame.addView(iv, FrameLayout.LayoutParams(theme.dp(200), theme.dp(200), Gravity.CENTER))
-        card.addView(previewFrame, LinearLayout.LayoutParams(theme.dp(224), theme.dp(224)))
-
-        val sizeKb = if (file.exists()) String.format(Locale.US, "%.1f KB", file.length() / 1024.0) else "—"
-        card.addView(TextView(this).apply {
-            text = "${sticker.emoji}  ${sticker.accessibilityText.ifBlank { sticker.imageFile }}"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(theme.fgColor)
-            gravity = Gravity.CENTER
-            setPadding(0, theme.dp(14), 0, theme.dp(4))
-        })
-        card.addView(TextView(this).apply {
-            text = "512×512 · Animated WebP · $sizeKb"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(theme.mutedFg)
-            setPadding(0, 0, 0, theme.dp(16))
-        })
-
-        var lightboxDrawable: Any? = null
-        val closeBtn = theme.makeButton("Close", primary = true, heightDp = 40, textSizeSp = 13.5f).apply {
-            setOnClickListener { dialog.dismiss() }
-        }
-        card.addView(closeBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(40)))
-
-        dialog.setOnDismissListener {
-            if (Build.VERSION.SDK_INT >= 28 && lightboxDrawable is AnimatedImageDrawable) {
-                (lightboxDrawable as AnimatedImageDrawable).stop()
-            }
-        }
-        dialog.setContentView(card)
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.86f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        dialog.show()
-
-        scope.launch {
-            val drawable = withContext(Dispatchers.IO) {
-                ShadcnTheme.loadAnimatedDrawable(this@PackPreviewActivity, file)
-            }
-            if (dialog.isShowing && drawable != null) {
-                iv.setImageDrawable(drawable)
-                if (Build.VERSION.SDK_INT >= 28 && drawable is AnimatedImageDrawable) {
-                    drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                    drawable.start()
-                    lightboxDrawable = drawable
-                }
-            }
-        }
+        theme.showStickerLightbox(this, scope, sticker, file)
     }
 
     private fun refreshExportState() {

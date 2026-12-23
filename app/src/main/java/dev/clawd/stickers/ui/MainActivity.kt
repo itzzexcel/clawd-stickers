@@ -1,21 +1,29 @@
 package dev.clawd.stickers.ui
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -42,12 +50,15 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_ADD_WHATSAPP = 200
         private const val PREVIEW_STRIP_COUNT = 5
+        private const val PREFS_NAME = "clawd_stickers_prefs"
+        private const val KEY_TG_SENT_BATCHES = "tg_sent_batches"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var theme: ShadcnTheme
     private lateinit var packBuilder: PackBuilder
     private val thumbCache = HashMap<String, Bitmap?>()
+    private val runningDrawables = ArrayList<Any>()
 
     private var packs: List<StickerPack> = emptyList()
     private val selectedSources = linkedSetOf(StickerSource.CLAWD_400, StickerSource.CLAWDMOJI)
@@ -71,7 +82,11 @@ class MainActivity : Activity() {
     private lateinit var errorBanner: LinearLayout
     private lateinit var errorMessageText: TextView
     private lateinit var alertBox: LinearLayout
+    private lateinit var liveShowcaseCard: LinearLayout
+    private lateinit var liveShowcaseMeta: TextView
+    private lateinit var liveShowcaseStrip: LinearLayout
     private lateinit var addAllWaBtn: Button
+    private lateinit var exportAllTgBtn: Button
     private lateinit var packsContainer: LinearLayout
     private lateinit var emptyCard: LinearLayout
 
@@ -91,9 +106,37 @@ class MainActivity : Activity() {
         refreshPacksUi()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (Build.VERSION.SDK_INT >= 28) {
+            for (d in runningDrawables) {
+                if (d is AnimatedImageDrawable) d.start()
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (Build.VERSION.SDK_INT >= 28) {
+            for (d in runningDrawables) {
+                if (d is AnimatedImageDrawable) d.stop()
+            }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        stopAndClearAnimations()
         scope.cancel()
+    }
+
+    private fun stopAndClearAnimations() {
+        if (Build.VERSION.SDK_INT >= 28) {
+            for (d in runningDrawables) {
+                if (d is AnimatedImageDrawable) d.stop()
+            }
+        }
+        runningDrawables.clear()
     }
 
     private fun buildUi() {
@@ -395,6 +438,53 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = theme.dp(12) })
 
+        // Live Animated Hero Showcase Card (shown once packs are processed)
+        liveShowcaseCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            background = theme.roundedBox(theme.cardBg, theme.borderColor, 12, 1)
+            setPadding(theme.dp(14), theme.dp(12), theme.dp(14), theme.dp(12))
+
+            val showcaseHeader = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, theme.dp(10))
+
+                val dot = View(this@MainActivity).apply {
+                    background = theme.roundedBox(theme.okFg, Color.TRANSPARENT, 999, 0)
+                }
+                addView(dot, LinearLayout.LayoutParams(theme.dp(8), theme.dp(8)).apply {
+                    rightMargin = theme.dp(8)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "Live Preview"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(theme.fgColor)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+                liveShowcaseMeta = TextView(this@MainActivity).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTextColor(theme.mutedFg)
+                }
+                addView(liveShowcaseMeta)
+            }
+            addView(showcaseHeader)
+
+            val hScroll = HorizontalScrollView(this@MainActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+            }
+            liveShowcaseStrip = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            hScroll.addView(liveShowcaseStrip)
+            addView(hScroll)
+        }
+        content.addView(liveShowcaseCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = theme.dp(12) })
+
         // Batch WhatsApp CTA
         addAllWaBtn = theme.makeButton("Add All Remaining to WhatsApp", primary = true, heightDp = 42, textSizeSp = 13.5f).apply {
             setOnClickListener {
@@ -406,6 +496,16 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
         ).apply {
             topMargin = theme.dp(12)
+        })
+
+        // Batch Telegram CTA (merged <=50-sticker animated .tgs packs)
+        exportAllTgBtn = theme.makeButton("Export All to Telegram", primary = false, heightDp = 42, textSizeSp = 13.5f).apply {
+            setOnClickListener { showTelegramBatchDialog() }
+        }
+        content.addView(exportAllTgBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
+        ).apply {
+            topMargin = theme.dp(8)
         })
 
         // Empty state card
@@ -494,6 +594,7 @@ class MainActivity : Activity() {
                     }
                 }
                 thumbCache.clear()
+                clearSentTelegramBatches()
                 packs = index.packs
                 sourcesExpanded = false
                 setBusy(false)
@@ -510,6 +611,7 @@ class MainActivity : Activity() {
         if (isBusy) return
         packBuilder.clearAll()
         File(cacheDir, "telegram").deleteRecursively()
+        clearSentTelegramBatches()
         thumbCache.clear()
         packs = emptyList()
         sourcesExpanded = true
@@ -564,11 +666,75 @@ class MainActivity : Activity() {
         startActivity(intent)
     }
 
+    private fun bindLiveAnimatedSticker(iv: ImageView, file: File) {
+        scope.launch {
+            val drawable = withContext(Dispatchers.IO) {
+                ShadcnTheme.loadAnimatedDrawable(this@MainActivity, file)
+            }
+            if (!isDestroyed && drawable != null) {
+                iv.setImageDrawable(drawable)
+                if (Build.VERSION.SDK_INT >= 28 && drawable is AnimatedImageDrawable) {
+                    drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                    drawable.start()
+                    runningDrawables.add(drawable)
+                }
+            }
+        }
+    }
+
     private fun refreshPacksUi() {
         updateSourcesCardVisibility()
+        stopAndClearAnimations()
         packsContainer.removeAllViews()
+        liveShowcaseStrip.removeAllViews()
         emptyCard.visibility = if (packs.isEmpty()) View.VISIBLE else View.GONE
         alertBox.visibility = if (packs.isEmpty()) View.VISIBLE else View.GONE
+        liveShowcaseCard.visibility = if (packs.isEmpty()) View.GONE else View.VISIBLE
+
+        if (packs.isNotEmpty()) {
+            val totalStickers = packs.sumOf { it.stickers.size }
+            liveShowcaseMeta.text = "$totalStickers animated · tap any"
+            packs.forEachIndexed { idx, p ->
+                val featured = p.stickers.firstOrNull() ?: return@forEachIndexed
+                val file = File(File(packBuilder.packsDir, p.identifier), featured.imageFile)
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = theme.buttonDrawable(theme.mutedBg, theme.borderColor, 10, 1)
+                    setPadding(theme.dp(6), theme.dp(8), theme.dp(6), theme.dp(6))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        theme.showStickerLightbox(
+                            activity = this@MainActivity,
+                            scope = scope,
+                            sticker = featured,
+                            file = file,
+                            onViewPack = { openPackPreview(p) }
+                        )
+                    }
+                }
+                val iv = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                tile.addView(iv, LinearLayout.LayoutParams(theme.dp(62), theme.dp(62)))
+                tile.addView(TextView(this).apply {
+                    text = featured.accessibilityText.ifBlank { p.name }
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                    setTextColor(theme.mutedFg)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setPadding(0, theme.dp(4), 0, 0)
+                })
+                bindLiveAnimatedSticker(iv, file)
+                liveShowcaseStrip.addView(tile, LinearLayout.LayoutParams(
+                    theme.dp(86), LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx < packs.size - 1) rightMargin = theme.dp(8)
+                })
+            }
+        }
 
         var waAddedCount = 0
         for (pack in packs) {
@@ -646,18 +812,14 @@ class MainActivity : Activity() {
                 }
                 if (i < previewItems.size) {
                     val s = previewItems[i]
+                    val sFile = File(File(packBuilder.packsDir, pack.identifier), s.imageFile)
                     val box = FrameLayout(this).apply {
                         background = theme.roundedBox(theme.mutedBg, theme.borderColor, 8, 1)
                         val iv = ImageView(this@MainActivity).apply {
                             scaleType = ImageView.ScaleType.FIT_CENTER
                         }
-                        addView(iv, FrameLayout.LayoutParams(theme.dp(38), theme.dp(38), Gravity.CENTER))
-                        scope.launch {
-                            val bmp = withContext(Dispatchers.IO) {
-                                loadCachedBitmap(pack.identifier, s.imageFile, theme.dp(38))
-                            }
-                            if (!isDestroyed && bmp != null) iv.setImageBitmap(bmp)
-                        }
+                        addView(iv, FrameLayout.LayoutParams(theme.dp(40), theme.dp(40), Gravity.CENTER))
+                        bindLiveAnimatedSticker(iv, sFile)
                     }
                     strip.addView(box, boxLp)
                 } else {
@@ -718,6 +880,7 @@ class MainActivity : Activity() {
         }
 
         addAllWaBtn.visibility = if (total == 0) View.GONE else View.VISIBLE
+        exportAllTgBtn.visibility = if (total == 0) View.GONE else View.VISIBLE
         if (total > 0) {
             if (remaining == 0) {
                 addAllWaBtn.text = "✓  All $total Packs Added to WhatsApp"
@@ -730,7 +893,246 @@ class MainActivity : Activity() {
                 addAllWaBtn.background = theme.buttonDrawable(theme.primaryBg, Color.TRANSPARENT, 8, 0)
                 addAllWaBtn.isEnabled = true
             }
+            val batches = TelegramExporter.buildBatches(packs)
+            val sent = getSentTelegramBatches()
+            val sentCount = batches.count { sent.contains(it.id) }
+            exportAllTgBtn.text = if (sentCount == 0) {
+                "Export All to Telegram (${batches.size} packs · ≤50)"
+            } else {
+                "Export All to Telegram ($sentCount / ${batches.size} sent)"
+            }
         }
+    }
+
+    private fun getSentTelegramBatches(): MutableSet<String> {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(KEY_TG_SENT_BATCHES, emptySet())?.toMutableSet() ?: mutableSetOf()
+    }
+
+    private fun markTelegramBatchSent(batchId: String) {
+        val set = getSentTelegramBatches()
+        set.add(batchId)
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_TG_SENT_BATCHES, set)
+            .apply()
+    }
+
+    private fun clearSentTelegramBatches() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_TG_SENT_BATCHES)
+            .apply()
+    }
+
+    private fun showTelegramBatchDialog() {
+        val batches = TelegramExporter.buildBatches(packs)
+        if (batches.isEmpty()) return
+        val totalStickers = packs.sumOf { it.stickers.size }
+
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = theme.roundedBox(theme.cardBg, theme.borderColor, 16, 1)
+            setPadding(theme.dp(18), theme.dp(18), theme.dp(18), theme.dp(16))
+        }
+
+        card.addView(TextView(this).apply {
+            text = "Export All to Telegram"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(theme.fgColor)
+        })
+        card.addView(TextView(this).apply {
+            text = "$totalStickers animated stickers merged into ${batches.size} packs of up to 50 (Telegram's animated .tgs limit; 200 is for custom emoji)."
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(theme.mutedFg)
+            setPadding(0, theme.dp(4), 0, theme.dp(12))
+        })
+
+        val statusText = TextView(this).apply {
+            visibility = View.GONE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(theme.fgColor)
+            background = theme.roundedBox(theme.mutedBg, theme.borderColor, 8, 1)
+            setPadding(theme.dp(10), theme.dp(8), theme.dp(10), theme.dp(8))
+        }
+        val dialogProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            visibility = View.GONE
+            max = 100
+            progressTintList = ColorStateList.valueOf(theme.primaryBg)
+            progressBackgroundTintList = ColorStateList.valueOf(theme.borderColor)
+        }
+
+        val nextBtn = theme.makeButton("Send Next Pack to Telegram", primary = true, heightDp = 42, textSizeSp = 13.5f)
+        card.addView(nextBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
+        ).apply { bottomMargin = theme.dp(10) })
+        card.addView(statusText, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = theme.dp(6) })
+        card.addView(dialogProgress, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(6)
+        ).apply { bottomMargin = theme.dp(8) })
+
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(listCol)
+        val maxScrollH = (resources.displayMetrics.heightPixels * 0.44f).toInt()
+        card.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxScrollH))
+
+        var sending = false
+        lateinit var renderRows: () -> Unit
+
+        fun sendBatch(batch: TelegramExporter.TelegramBatch) {
+            if (sending) return
+            sending = true
+            nextBtn.isEnabled = false
+            statusText.visibility = View.VISIBLE
+            statusText.text = "Preparing ${batch.title} (${batch.stickers.size} stickers)…"
+            dialogProgress.visibility = View.VISIBLE
+            dialogProgress.isIndeterminate = false
+            dialogProgress.progress = 0
+            renderRows()
+
+            scope.launch {
+                try {
+                    val intent = TelegramExporter.exportBatch(this@MainActivity, batch) { msg ->
+                        val m = Regex("""\((\d+)/(\d+)\)""").find(msg)
+                        val pct = if (m != null) {
+                            val d = m.groupValues[1].toInt()
+                            val t = m.groupValues[2].toInt().coerceAtLeast(1)
+                            (d * 100 / t).coerceIn(0, 100)
+                        } else 0
+                        runOnUiThread {
+                            statusText.text = "${batch.title}: $msg"
+                            dialogProgress.progress = pct
+                        }
+                    }
+                    sending = false
+                    statusText.visibility = View.GONE
+                    dialogProgress.visibility = View.GONE
+                    nextBtn.isEnabled = true
+                    markTelegramBatchSent(batch.id)
+                    renderRows()
+                    refreshPacksUi()
+                    try {
+                        startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        showError("Telegram is not installed on this device.")
+                        dialog.dismiss()
+                    }
+                } catch (e: Exception) {
+                    sending = false
+                    statusText.visibility = View.VISIBLE
+                    statusText.text = "Error: ${e.message ?: e.javaClass.simpleName}"
+                    dialogProgress.visibility = View.GONE
+                    nextBtn.isEnabled = true
+                    renderRows()
+                }
+            }
+        }
+
+        renderRows = {
+            listCol.removeAllViews()
+            val sent = getSentTelegramBatches()
+            val firstUnsent = batches.firstOrNull { !sent.contains(it.id) }
+            nextBtn.text = if (firstUnsent != null) {
+                "Send Next: ${firstUnsent.title} (${firstUnsent.stickers.size})"
+            } else {
+                "✓  All ${batches.size} Packs Sent (Tap to Resend #1)"
+            }
+            nextBtn.setOnClickListener {
+                sendBatch(firstUnsent ?: batches[0])
+            }
+
+            for (batch in batches) {
+                val isSent = sent.contains(batch.id)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = theme.roundedBox(theme.mutedBg, theme.borderColor, 10, 1)
+                    setPadding(theme.dp(12), theme.dp(10), theme.dp(10), theme.dp(10))
+                }
+                val info = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@MainActivity).apply {
+                        text = batch.title
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        setTextColor(theme.fgColor)
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = batch.subtitle
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        setTextColor(theme.mutedFg)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                }
+                row.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = theme.dp(8)
+                })
+
+                val btn = if (isSent) {
+                    theme.makeButton("✓ Sent", primary = false, heightDp = 32, textSizeSp = 12f).apply {
+                        setTextColor(theme.okFg)
+                        background = theme.buttonDrawable(theme.okBg, theme.okBorder, 999, 1)
+                        setPadding(theme.dp(10), 0, theme.dp(10), 0)
+                    }
+                } else {
+                    theme.makeButton("Send", primary = true, heightDp = 32, textSizeSp = 12f).apply {
+                        setPadding(theme.dp(12), 0, theme.dp(12), 0)
+                    }
+                }
+                btn.isEnabled = !sending
+                btn.setOnClickListener { sendBatch(batch) }
+                row.addView(btn, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(32)
+                ))
+
+                listCol.addView(row, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = theme.dp(8) })
+            }
+        }
+        renderRows()
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, theme.dp(12), 0, 0)
+        }
+        val resetBtn = theme.makeButton("Reset Sent", primary = false, heightDp = 38, textSizeSp = 12.5f).apply {
+            setOnClickListener {
+                if (!sending) {
+                    clearSentTelegramBatches()
+                    renderRows()
+                    refreshPacksUi()
+                }
+            }
+        }
+        val closeBtn = theme.makeButton("Close", primary = false, heightDp = 38, textSizeSp = 12.5f).apply {
+            setOnClickListener { dialog.dismiss() }
+        }
+        footer.addView(resetBtn, LinearLayout.LayoutParams(0, theme.dp(38), 1f))
+        footer.addView(closeBtn, LinearLayout.LayoutParams(0, theme.dp(38), 1f).apply {
+            leftMargin = theme.dp(8)
+        })
+        card.addView(footer)
+
+        dialog.setContentView(card)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.show()
     }
 
     private fun addNextUnaddedWhatsAppPack() {

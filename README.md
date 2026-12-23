@@ -4,6 +4,12 @@ Cross-platform sticker downloader, converter, and previewer powered by a shared 
 
 No sticker media is bundled in this repository — everything is fetched from upstream GitHub sources at runtime.
 
+## Download
+
+Grab the latest prebuilt **`ClawdStickers-android.apk`** and **`ClawdStickers-ios-unsigned.ipa`** directly from [GitHub Releases](https://github.com/itzzexcel/clawd-stickers-android/releases).
+- **Android**: install `ClawdStickers-android.apk` (Android 8.0+).
+- **iOS**: sideload `ClawdStickers-ios-unsigned.ipa` using AltStore, SideStore, or Sideloadly (iOS 16+).
+
 ## Architecture
 
 ```text
@@ -27,6 +33,7 @@ ios/                  # iOS app (SwiftUI + C ABI Bridging Header + WhatsApp/Tele
   - **Clawd 400** (`khiqwq/clawd-400`, CC BY 4.0) — 400 animated GIFs split into 15 packs
   - **ClawdMoji** (`afspies/ClawdMoji`, MIT) — latest tagged GitHub Release zip (falls back to `v1.0.0`)
 - **Animated pack preview & lightbox** on both Android (`AnimatedImageDrawable`) and iOS (`SwiftUI`)
+- **Merged Telegram batch export** — packs all 408 animated stickers into **9 packs of up to 50** (Telegram's animated `.tgs` limit; `200` is for Custom Emoji sets)
 - **Adaptive shadcn/ui Zinc design** (light/dark) with Android 15–17 edge-to-edge insets
 - **CI/CD (`.github/workflows/build.yml`)**
   - `cpp-core-tests`: CMake + Ninja + CTest on Ubuntu
