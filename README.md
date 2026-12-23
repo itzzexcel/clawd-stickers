@@ -10,6 +10,13 @@ Grab the latest prebuilt **`ClawdStickers-android.apk`** and **`ClawdStickers-io
 - **Android**: install `ClawdStickers-android.apk` (Android 8.0+).
 - **iOS**: sideload `ClawdStickers-ios-unsigned.ipa` using AltStore, SideStore, or Sideloadly (iOS 16+).
 
+### Telegram 1-Click Animated Packs (408 stickers)
+No bot or app required — tap any link to add directly in Telegram / Nekogram:
+- [Clawd 400 · 1/4 (120 animated)](https://t.me/addstickers/clawd_400_1_by_Clawd_stickers_exc_bot)
+- [Clawd 400 · 2/4 (120 animated)](https://t.me/addstickers/clawd_400_2_by_Clawd_stickers_exc_bot)
+- [Clawd 400 · 3/4 (120 animated)](https://t.me/addstickers/clawd_400_3_by_Clawd_stickers_exc_bot)
+- [Clawd 400 · 4/4 + ClawdMoji (48 animated)](https://t.me/addstickers/clawd_400_4_by_Clawd_stickers_exc_bot)
+
 ## Architecture
 
 ```text
@@ -33,9 +40,10 @@ ios/                  # iOS app (SwiftUI + C ABI Bridging Header + WhatsApp/Tele
   - **Clawd 400** (`khiqwq/clawd-400`, CC BY 4.0) — 400 animated GIFs split into 15 packs
   - **ClawdMoji** (`afspies/ClawdMoji`, MIT) — latest tagged GitHub Release zip (falls back to `v1.0.0`)
 - **Animated pack preview & lightbox** on both Android (`AnimatedImageDrawable`) and iOS (`SwiftUI`)
-- **2-mode animated Telegram export** (works around Telegram/Nekogram Android's `uploadMedia` burst flood bug):
-  - **Bot API (9×50 animated `.tgs`)**: uploads up to 50 stickers per pack in a single `createNewStickerSet` request with automatic HTTP 429 `retry_after` handling
-  - **Direct Small (≤8 animated `.tgs`)**: chunked native intents safe against the ~10-sticker burst limit
+- **3-mode Telegram integration**:
+  - **1-Tap Packs (4×120 animated)**: instant `t.me/addstickers/...` links (zero setup, zero flood wait)
+  - **Custom Bot API (9×50 animated `.tgs`)**: uploads up to 50 stickers per pack in a single `createNewStickerSet` request with automatic HTTP 429 `retry_after` handling
+  - **Direct Small (≤8 animated `.tgs`)**: chunked native intents safe against Telegram/Nekogram Android's `uploadMedia` burst bug
 - **Adaptive shadcn/ui Zinc design** (light/dark) with Android 15–17 edge-to-edge insets
 - **CI/CD (`.github/workflows/build.yml`)**
   - `cpp-core-tests`: CMake + Ninja + CTest on Ubuntu

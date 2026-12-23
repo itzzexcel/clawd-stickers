@@ -1,6 +1,14 @@
 import Foundation
 import UIKit
 
+struct OfficialTelegramPack: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let count: Int
+    let url: String
+}
+
 struct TelegramBatch: Identifiable {
     let id: String
     let title: String
@@ -14,6 +22,37 @@ struct TelegramBatch: Identifiable {
 enum PackExporter {
 
     static let maxTelegramAnimatedStickers = 50
+
+    static let officialTelegramPacks: [OfficialTelegramPack] = [
+        OfficialTelegramPack(
+            id: "official_tg_1",
+            title: "Clawd 400 · 1/4",
+            subtitle: "120 animated · Video loops, Summer, Feelings",
+            count: 120,
+            url: "https://t.me/addstickers/clawd_400_1_by_Clawd_stickers_exc_bot"
+        ),
+        OfficialTelegramPack(
+            id: "official_tg_2",
+            title = "Clawd 400 · 2/4",
+            subtitle: "120 animated · Daily life, Coding, Sports",
+            count: 120,
+            url: "https://t.me/addstickers/clawd_400_2_by_Clawd_stickers_exc_bot"
+        ),
+        OfficialTelegramPack(
+            id: "official_tg_3",
+            title: "Clawd 400 · 3/4",
+            subtitle: "120 animated · Sports, Costumes, Seasons",
+            count = 120,
+            url: "https://t.me/addstickers/clawd_400_3_by_Clawd_stickers_exc_bot"
+        ),
+        OfficialTelegramPack(
+            id: "official_tg_4",
+            title: "Clawd 400 · 4/4 + ClawdMoji",
+            subtitle: "48 animated · Seasons & ClawdMoji",
+            count: 48,
+            url: "https://t.me/addstickers/clawd_400_4_by_Clawd_stickers_exc_bot"
+        )
+    ]
 
     static func buildTelegramBatches(
         from packs: [IOSStickerPack],

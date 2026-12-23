@@ -171,4 +171,13 @@ class TelegramExportAndBotApiTest {
         assertTrue(text.contains("name=\"s2\"; filename=\"s2.tgs\""))
         assertTrue(text.endsWith("------MultiBoundary--\r\n"))
     }
+
+    @Test
+    fun officialTelegramPacksCoverAll408Stickers() {
+        val packs = TelegramExporter.OFFICIAL_TELEGRAM_PACKS
+        assertEquals(4, packs.size)
+        assertEquals(listOf(120, 120, 120, 48), packs.map { it.count })
+        assertEquals(408, packs.sumOf { it.count })
+        assertTrue(packs.all { it.url.startsWith("https://t.me/addstickers/") })
+    }
 }

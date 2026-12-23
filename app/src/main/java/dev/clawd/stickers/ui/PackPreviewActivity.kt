@@ -360,7 +360,7 @@ class PackPreviewActivity : Activity() {
             setPadding(0, theme.dp(4), 0, theme.dp(12))
         })
 
-        val botBtn = theme.makeButton("Open Bot API Uploader (in Home)", primary = true, heightDp = 42, textSizeSp = 13f).apply {
+        val botBtn = theme.makeButton("Open 1-Tap Telegram Packs (in Home)", primary = true, heightDp = 42, textSizeSp = 13f).apply {
             setOnClickListener {
                 dialog.dismiss()
                 startActivity(Intent(this@PackPreviewActivity, MainActivity::class.java).apply {

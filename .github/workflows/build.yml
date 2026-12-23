@@ -44,11 +44,11 @@ jobs:
 
   ios-ipa:
     name: iOS Unsigned IPA (C++20 + SwiftUI)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Install xcodegen & ninja
-        run: brew install xcodegen ninja cmake
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen ninja cmake
       - name: Cross-compile C++20 clawd-core for iOS arm64
         run: chmod +x ios/scripts/build_core_ios.sh && ./ios/scripts/build_core_ios.sh
       - name: Generate Xcode project & build unsigned IPA

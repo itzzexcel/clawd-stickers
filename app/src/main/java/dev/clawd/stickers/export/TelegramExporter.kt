@@ -28,6 +28,45 @@ object TelegramExporter {
     const val SAFE_NATIVE_ANIMATED_PER_PACK = 8
     const val MAX_ANIMATED_STICKERS_PER_PACK = 50
 
+    data class OfficialTelegramPack(
+        val id: String,
+        val title: String,
+        val subtitle: String,
+        val count: Int,
+        val url: String
+    )
+
+    val OFFICIAL_TELEGRAM_PACKS: List<OfficialTelegramPack> = listOf(
+        OfficialTelegramPack(
+            id = "official_tg_1",
+            title = "Clawd 400 · 1/4",
+            subtitle = "120 animated · Video loops, Summer, Feelings",
+            count = 120,
+            url = "https://t.me/addstickers/clawd_400_1_by_Clawd_stickers_exc_bot"
+        ),
+        OfficialTelegramPack(
+            id = "official_tg_2",
+            title = "Clawd 400 · 2/4",
+            subtitle = "120 animated · Daily life, Coding, Sports",
+            count = 120,
+            url = "https://t.me/addstickers/clawd_400_2_by_Clawd_stickers_exc_bot"
+        ),
+        OfficialTelegramPack(
+            id = "official_tg_3",
+            title = "Clawd 400 · 3/4",
+            subtitle = "120 animated · Sports, Costumes, Seasons",
+            count = 120,
+            url = "https://t.me/addstickers/clawd_400_3_by_Clawd_stickers_exc_bot"
+        ),
+        OfficialTelegramPack(
+            id = "official_tg_4",
+            title = "Clawd 400 · 4/4 + ClawdMoji",
+            subtitle = "48 animated · Seasons & ClawdMoji",
+            count = 48,
+            url = "https://t.me/addstickers/clawd_400_4_by_Clawd_stickers_exc_bot"
+        )
+    )
+
     private const val ACTION_CREATE_PACK = "org.telegram.messenger.CREATE_STICKER_PACK"
     private const val EXTRA_EMOJIS = "STICKER_EMOJIS"
     private const val EXTRA_IMPORTER = "IMPORTER"

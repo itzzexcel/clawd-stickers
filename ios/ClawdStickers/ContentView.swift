@@ -65,6 +65,16 @@ struct ContentView: View {
                             .foregroundStyle(.red)
                     }
 
+                    Button {
+                        showTelegramBatches = true
+                    } label: {
+                        Text("Add to Telegram (4 packs · 1-tap)")
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.bordered)
+
                     if !packs.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 6) {
@@ -108,17 +118,6 @@ struct ContentView: View {
                         .padding(12)
                         .background(Color(.secondarySystemBackground))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                        let batches = PackExporter.buildTelegramBatches(from: packs)
-                        Button {
-                            showTelegramBatches = true
-                        } label: {
-                            Text("Export All to Telegram (\(batches.count) packs · ≤50)")
-                                .font(.subheadline.weight(.medium))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.bordered)
                     }
 
                     ForEach(packs) { pack in
@@ -185,45 +184,72 @@ struct ContentView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("\(totalCount) animated stickers merged into \(batches.count) packs of up to 50 (Telegram's animated .tgs limit; 200 is for custom emoji).")
+                            Text("1-Tap Animated Packs (408 stickers)")
+                                .font(.subheadline.weight(.semibold))
+                            Text("No bot, no waiting — opens directly in Telegram / Nekogram.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            if !tgStatus.isEmpty {
-                                Text(tgStatus)
-                                    .font(.caption.weight(.medium))
-                            }
-                            ForEach(batches) { batch in
+                            ForEach(PackExporter.officialTelegramPacks) { pack in
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(batch.title)
+                                        Text(pack.title)
                                             .font(.subheadline.weight(.medium))
-                                        Text(batch.subtitle)
+                                        Text(pack.subtitle)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Button("Send") {
-                                        Task {
-                                            isExportingTG = true
-                                            try? await PackExporter.exportBatchToTelegram(batch) { msg in
-                                                Task { @MainActor in tgStatus = msg }
-                                            }
-                                            isExportingTG = false
-                                            tgStatus = ""
-                                        }
+                                    if let dest = URL(string: pack.url) {
+                                        Link("Open", destination: dest)
+                                            .buttonStyle(.borderedProminent)
+                                            .tint(.primary)
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(.primary)
-                                    .disabled(isExportingTG)
                                 }
                                 .padding(12)
                                 .background(Color(.secondarySystemBackground))
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                             }
+
+                            if !batches.isEmpty {
+                                Divider().padding(.vertical, 4)
+                                Text("Local .tgs Batches (\(batches.count) × ≤50)")
+                                    .font(.subheadline.weight(.semibold))
+                                if !tgStatus.isEmpty {
+                                    Text(tgStatus)
+                                        .font(.caption.weight(.medium))
+                                }
+                                ForEach(batches) { batch in
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(batch.title)
+                                                .font(.subheadline.weight(.medium))
+                                            Text(batch.subtitle)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button("Send") {
+                                            Task {
+                                                isExportingTG = true
+                                                try? await PackExporter.exportBatchToTelegram(batch) { msg in
+                                                    Task { @MainActor in tgStatus = msg }
+                                                }
+                                                isExportingTG = false
+                                                tgStatus = ""
+                                            }
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .disabled(isExportingTG)
+                                    }
+                                    .padding(12)
+                                    .background(Color(.secondarySystemBackground))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                }
+                            }
                         }
                         .padding()
                     }
-                    .navigationTitle("Export All to Telegram")
+                    .navigationTitle("Add to Telegram")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
