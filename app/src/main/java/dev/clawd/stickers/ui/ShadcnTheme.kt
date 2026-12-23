@@ -39,6 +39,9 @@ class ShadcnTheme(private val context: Context) {
     val okBg: Int
     val okBorder: Int
     val okFg: Int
+    val errBg: Int
+    val errBorder: Int
+    val errFg: Int
     val rippleColor: Int
 
     init {
@@ -58,6 +61,9 @@ class ShadcnTheme(private val context: Context) {
             okBg = Color.parseColor("#052E16")
             okBorder = Color.parseColor("#14532D")
             okFg = Color.parseColor("#4ADE80")
+            errBg = Color.parseColor("#2A0A0A")
+            errBorder = Color.parseColor("#7F1D1D")
+            errFg = Color.parseColor("#FCA5A5")
             rippleColor = Color.parseColor("#33FFFFFF")
         } else {
             bgColor = Color.parseColor("#FFFFFF")
@@ -73,6 +79,9 @@ class ShadcnTheme(private val context: Context) {
             okBg = Color.parseColor("#ECFDF5")
             okBorder = Color.parseColor("#A7F3D0")
             okFg = Color.parseColor("#047857")
+            errBg = Color.parseColor("#FEF2F2")
+            errBorder = Color.parseColor("#FECACA")
+            errFg = Color.parseColor("#B91C1C")
             rippleColor = Color.parseColor("#22000000")
         }
     }

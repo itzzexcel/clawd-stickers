@@ -17,6 +17,21 @@ android {
             "dev.clawd.stickers.stickercontentprovider"
         manifestPlaceholders["fileProviderAuthority"] =
             "dev.clawd.stickers.fileprovider"
+
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DCLAWD_BUILD_TESTS=OFF", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5")
+            }
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
     }
 
     buildTypes {

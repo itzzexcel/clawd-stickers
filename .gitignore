@@ -10,6 +10,11 @@
 .cxx/
 *.apk
 *.aab
+*.ipa
 *.keystore
 *.jks
+/core/build*/
+/ios/build/
+/ios/*.xcodeproj/
+/ios/*.xcworkspace/
 !gradle/wrapper/gradle-wrapper.jar

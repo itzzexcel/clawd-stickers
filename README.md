@@ -1,45 +1,57 @@
-# Clawd Stickers for Android (WhatsApp & Telegram)
+# Clawd Stickers — C++20 Core for Android & iOS (WhatsApp & Telegram)
 
-Open-source Android app that downloads official Clawd sticker repositories directly onto your phone, converts them **100% on-device**, and exports them straight into **WhatsApp** and **Telegram**.
+Cross-platform sticker downloader, converter, and previewer powered by a shared **C++20 engine** (`clawd-core` + Google **`libwebp` v1.5.0** + **`zlib`**). Downloads official Clawd sticker repositories directly onto your phone, converts them **100% on-device**, lets you preview every animation live, and exports straight into **WhatsApp** and **Telegram**.
 
-No sticker media is bundled in this repository — everything is fetched straight from the upstream GitHub sources at runtime.
+No sticker media is bundled in this repository — everything is fetched from upstream GitHub sources at runtime.
+
+## Architecture
+
+```text
+core/                 # Shared C++20 static library (GIF89a decoder, libwebp WebPAnimEncoder, Lottie .tgs + zlib)
+  ├── include/        # clawd_core.hpp (C++20 API) & clawd_core.h (C ABI for JNI / Swift)
+  ├── src/            # gif_decoder.cpp, webp_encoder.cpp, tgs_encoder.cpp, clawd_c_api.cpp
+  └── tests/          # Native CTest suite
+app/                  # Android app (Kotlin + NDK/JNI + shadcn/ui Zinc + dynamic StickerContentProvider)
+  └── src/main/cpp/   # CMakeLists.txt + jni_bridge.cpp -> libclawd_jni.so
+ios/                  # iOS app (SwiftUI + C ABI Bridging Header + WhatsApp/Telegram UIPasteboard exporters)
+  └── scripts/        # build_core_ios.sh (cross-compiles clawd-core + libwebp for arm64)
+```
 
 ## Features
 
-- **On-device download from official sources**
-  - **Clawd 400** (`khiqwq/clawd-400`, CC BY 4.0) — 400 animated pixel-art GIFs split into 15 packs (max 30 stickers per pack)
-  - **ClawdMoji** (`afspies/ClawdMoji`, MIT) — fetches the latest tagged GitHub Release zip (falls back to `v1.0.0`)
-- **Pure-Kotlin on-device processing** (zero FFmpeg / native `.so` binaries required)
-  - `GifDecoder`: GIF87a/GIF89a decoder with LZW, interlacing, transparency, and disposal methods `0–3`
-  - `AnimatedWebpEncoder`: muxes `512×512` animated WebP (`VP8X` + `ANIM` + `ANMF`) under `500 KB` for WhatsApp using Android's native `Bitmap.compress`, plus `96×96` PNG tray icons under `50 KB`
-  - `TgsEncoder`: converts pixel-art animations into **vector Lottie `.tgs` stickers** (`512×512`, `60 fps`, `<= 3 s`, strictly `< 64 KB`) using 2D greedy rectangle merging and adaptive resolution/frame fallback for Telegram
-- **Animated pack preview & lightbox**
-  - Mini 5-sticker preview strip on every pack card
-  - Full 4-column animated WebP grid (`AnimatedImageDrawable`) with tap-to-zoom lightbox dialog showing size/format details and sticky export actions
-- **Direct WhatsApp export** via dynamic `StickerContentProvider` (`com.whatsapp.intent.action.ENABLE_STICKER_PACK`) with live whitelist status
-- **Direct Telegram export** via `FileProvider` (`org.telegram.messenger.CREATE_STICKER_PACK`) with `application/x-tgsticker` `.tgs` files
-- **Adaptive shadcn/ui Zinc UI** supporting system light/dark themes and Android 15–17 edge-to-edge insets
+- **Shared C++20 engine (`clawd-core`)**
+  - `gif_decoder.cpp`: GIF87a/GIF89a LZW decoder with interlacing, transparency, and disposal methods `0–3`
+  - `webp_encoder.cpp`: official Google `libwebp` (`WebPAnimEncoder`) producing optimized `512×512` animated WebP stickers `< 500 KB` for WhatsApp
+  - `tgs_encoder.cpp`: 2D greedy rectangle-merging vector Lottie `.tgs` encoder (`512×512`, `60 fps`, `<= 3 s`, strictly `< 64 KB`) compressed with `zlib` gzip for Telegram
+- **On-device official source downloads**
+  - **Clawd 400** (`khiqwq/clawd-400`, CC BY 4.0) — 400 animated GIFs split into 15 packs
+  - **ClawdMoji** (`afspies/ClawdMoji`, MIT) — latest tagged GitHub Release zip (falls back to `v1.0.0`)
+- **Animated pack preview & lightbox** on both Android (`AnimatedImageDrawable`) and iOS (`SwiftUI`)
+- **Adaptive shadcn/ui Zinc design** (light/dark) with Android 15–17 edge-to-edge insets
+- **CI/CD (`.github/workflows/build.yml`)**
+  - `cpp-core-tests`: CMake + Ninja + CTest on Ubuntu
+  - `android-apk`: NDK + Kotlin debug APK artifact
+  - `ios-ipa`: cross-compiles C++20 `clawd-core` for iOS `arm64`, generates Xcode project with `xcodegen`, and uploads `ClawdStickers-unsigned.ipa` (installable via AltStore / SideStore / Sideloadly)
 
-## Requirements
+## Build Locally
 
-- Android 8.0+ (API 26+)
-- WhatsApp and/or Telegram installed on the device
-- Keep this app installed for WhatsApp stickers to stay available (WhatsApp reads third-party sticker packs from the provider app)
+### C++20 Core Tests
+```bash
+cmake -S core -B core/build -G Ninja -DCLAWD_BUILD_TESTS=ON
+cmake --build core/build -j
+ctest --test-dir core/build --output-on-failure
+```
 
-## Build from Source
-
-Requires JDK 17+ and Android SDK (API 36).
-
+### Android APK
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
-
 ## Licenses & Attribution
 
-- App code: **MIT** (see [LICENSE](LICENSE))
+- App & `clawd-core` code: **MIT** (see [LICENSE](LICENSE))
 - [Clawd 400](https://github.com/khiqwq/clawd-400) by 风花叶 — **CC BY 4.0**
 - [ClawdMoji](https://github.com/afspies/ClawdMoji) — **MIT**
+- [libwebp](https://github.com/webmproject/libwebp) — **BSD-3-Clause**
 
 Unofficial fan project. Claude, Claude Code, and the Clawd character are trademarks of Anthropic, PBC.

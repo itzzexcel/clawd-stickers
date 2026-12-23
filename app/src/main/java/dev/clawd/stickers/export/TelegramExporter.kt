@@ -45,8 +45,7 @@ object TelegramExporter {
                     require(srcFile.exists()) {
                         "Source file missing for ${sticker.imageFile}. Re-download the pack first."
                     }
-                    val frames = PackBuilder.decodeAnyImage(srcFile)
-                    val tgsBytes = TgsEncoder.encode(frames)
+                    val tgsBytes = PackBuilder.encodeTgsFast(srcFile)
                     tgsFile.writeBytes(tgsBytes)
                 }
                 val n = synchronized(outDir) { ++done }

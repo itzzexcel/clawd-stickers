@@ -130,6 +130,32 @@ class GifDecoderAndEncodersTest {
         assertTrue("Stress test TGS should be valid gzipped JSON", obj.getJSONArray("layers").length() >= 2)
     }
 
+    @Test
+    fun packBuilderParsesFlatAndNestedManifestSchemas() {
+        val flat = """
+            [
+              {"n": 1, "file": "gifs/001_cook_veggies.gif", "slug": "cook_veggies", "theme": "video", "en": "Chef flips veggies", "zh": "颠锅炒青菜"}
+            ]
+        """.trimIndent()
+        val flatParsed = dev.clawd.stickers.processor.PackBuilder.parseManifestJson(flat)
+        assertEquals(1, flatParsed.size)
+        assertEquals("video", flatParsed[0].themeId)
+        assertEquals("Video loops", flatParsed[0].themeEn)
+        assertEquals("Chef flips veggies", flatParsed[0].enName)
+        assertEquals("gifs/001_cook_veggies.gif", flatParsed[0].relFile)
+
+        val nested = """
+            [
+              {"n": 1, "file": "视频重现/颠锅炒青菜.gif", "slug": "cook_veggies", "name": {"en": "Chef flips veggies", "zh": "颠锅炒青菜"}, "theme": {"id": "video", "en": "Video loops", "zh": "视频重现"}}
+            ]
+        """.trimIndent()
+        val nestedParsed = dev.clawd.stickers.processor.PackBuilder.parseManifestJson(nested)
+        assertEquals(1, nestedParsed.size)
+        assertEquals("video", nestedParsed[0].themeId)
+        assertEquals("Video loops", nestedParsed[0].themeEn)
+        assertEquals("Chef flips veggies", nestedParsed[0].enName)
+    }
+
     private fun buildTwoFrameTestGif(): ByteArray {
         val out = ByteArrayOutputStream()
         // Header

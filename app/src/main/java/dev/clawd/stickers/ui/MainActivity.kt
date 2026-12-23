@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -26,6 +27,7 @@ import dev.clawd.stickers.export.TelegramExporter
 import dev.clawd.stickers.export.WhatsAppExporter
 import dev.clawd.stickers.model.StickerPack
 import dev.clawd.stickers.model.StickerSource
+import dev.clawd.stickers.nativecore.NativeCore
 import dev.clawd.stickers.processor.PackBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,15 +51,26 @@ class MainActivity : Activity() {
 
     private var packs: List<StickerPack> = emptyList()
     private val selectedSources = linkedSetOf(StickerSource.CLAWD_400, StickerSource.CLAWDMOJI)
+    private val sourceCheckBoxes = ArrayList<CheckBox>()
+    private var sourcesExpanded = true
     private var isBusy = false
     private var addAllWhatsAppMode = false
 
     private lateinit var headerBadge: TextView
+    private lateinit var sourcesCollapsedRow: LinearLayout
+    private lateinit var sourcesSummaryText: TextView
+    private lateinit var toggleSourcesBtn: Button
+    private lateinit var quickSyncBtn: Button
+    private lateinit var sourcesExpandedBody: LinearLayout
+    private lateinit var collapseSourcesBtn: Button
     private lateinit var processBtn: Button
     private lateinit var clearBtn: Button
     private lateinit var progressContainer: LinearLayout
     private lateinit var progressBar: ProgressBar
     private lateinit var progressLabel: TextView
+    private lateinit var errorBanner: LinearLayout
+    private lateinit var errorMessageText: TextView
+    private lateinit var alertBox: LinearLayout
     private lateinit var addAllWaBtn: Button
     private lateinit var packsContainer: LinearLayout
     private lateinit var emptyCard: LinearLayout
@@ -67,6 +80,7 @@ class MainActivity : Activity() {
         theme = ShadcnTheme(this)
         packBuilder = PackBuilder(filesDir)
         packs = packBuilder.loadIndex()?.packs ?: emptyList()
+        sourcesExpanded = packs.isEmpty()
         buildUi()
         theme.applySystemBars(this)
         refreshPacksUi()
@@ -87,12 +101,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(theme.bgColor)
         }
-        theme.applyEdgeToEdgePadding(root, padHDp = 16, padTopDp = 16, padBottomDp = 16)
+        theme.applyEdgeToEdgePadding(root, padHDp = 16, padTopDp = 14, padBottomDp = 14)
 
         // Header
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, theme.dp(12))
         }
         val logoBox = FrameLayout(this).apply {
             background = theme.roundedBox(theme.mutedBg, theme.borderColor, 10, 1)
@@ -116,9 +131,15 @@ class MainActivity : Activity() {
                 setTextColor(theme.fgColor)
             })
             addView(TextView(this@MainActivity).apply {
-                text = "WhatsApp & Telegram · on-device converter"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                text = if (NativeCore.isAvailable) {
+                    "C++20 · libwebp · WhatsApp & Telegram"
+                } else {
+                    "WhatsApp & Telegram · on-device converter"
+                }
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(theme.mutedFg)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             })
         }
         headerRow.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -139,116 +160,221 @@ class MainActivity : Activity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, theme.dp(14), 0, theme.dp(24))
+            setPadding(0, 0, 0, theme.dp(24))
         }
 
-        // Sources Card
+        // Collapsible Official Sources Card
         val sourcesCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = theme.roundedBox(theme.cardBg, theme.borderColor, 12, 1)
-            setPadding(theme.dp(14), theme.dp(14), theme.dp(14), theme.dp(14))
+            setPadding(theme.dp(14), theme.dp(12), theme.dp(14), theme.dp(12))
+        }
 
-            addView(TextView(this@MainActivity).apply {
-                text = "Official Sources"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(theme.fgColor)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Downloaded from GitHub and converted to WebP (WhatsApp) and vector TGS (Telegram) directly on your phone."
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(theme.mutedFg)
-                setPadding(0, theme.dp(2), 0, theme.dp(10))
-            })
+        // Compact collapsed header bar
+        sourcesCollapsedRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        sourcesSummaryText = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(theme.fgColor)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        sourcesCollapsedRow.addView(sourcesSummaryText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = theme.dp(8)
+        })
 
-            StickerSource.entries.forEach { source ->
-                val row = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = theme.roundedBox(theme.mutedBg, theme.borderColor, 8, 1)
-                    setPadding(theme.dp(10), theme.dp(8), theme.dp(10), theme.dp(8))
-                }
-                val cb = CheckBox(this@MainActivity).apply {
-                    isChecked = selectedSources.contains(source)
-                    buttonTintList = ColorStateList.valueOf(theme.primaryBg)
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) selectedSources.add(source) else selectedSources.remove(source)
-                    }
-                }
-                row.addView(cb)
-
-                val info = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(TextView(this@MainActivity).apply {
-                        text = "${source.displayName}  ·  ${source.licenseLabel}"
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        setTextColor(theme.fgColor)
-                    })
-                    addView(TextView(this@MainActivity).apply {
-                        text = "${source.repoLabel} — ${source.description}"
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                        setTextColor(theme.mutedFg)
-                    })
-                }
-                row.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    leftMargin = theme.dp(6)
-                })
-                row.setOnClickListener { cb.isChecked = !cb.isChecked }
-
-                addView(row, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = theme.dp(8) })
+        toggleSourcesBtn = theme.makeButton("Sources ▾", primary = false, heightDp = 34, textSizeSp = 12f).apply {
+            setPadding(theme.dp(10), 0, theme.dp(10), 0)
+            setOnClickListener {
+                sourcesExpanded = !sourcesExpanded
+                updateSourcesCardVisibility()
             }
+        }
+        sourcesCollapsedRow.addView(toggleSourcesBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(34)
+        ).apply { rightMargin = theme.dp(6) })
 
-            val btnRow = LinearLayout(this@MainActivity).apply {
+        quickSyncBtn = theme.makeButton("Sync", primary = true, heightDp = 34, textSizeSp = 12f).apply {
+            setPadding(theme.dp(12), 0, theme.dp(12), 0)
+            setOnClickListener { startDownloadAndProcess() }
+        }
+        sourcesCollapsedRow.addView(quickSyncBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(34)
+        ))
+        sourcesCard.addView(sourcesCollapsedRow)
+
+        // Expanded sources body
+        sourcesExpandedBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val bodyHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bodyHeader.addView(TextView(this).apply {
+            text = "Official Sources"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(theme.fgColor)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        collapseSourcesBtn = theme.makeButton("Hide ▴", primary = false, heightDp = 30, textSizeSp = 11.5f).apply {
+            setPadding(theme.dp(10), 0, theme.dp(10), 0)
+            setOnClickListener {
+                sourcesExpanded = false
+                updateSourcesCardVisibility()
+            }
+        }
+        bodyHeader.addView(collapseSourcesBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(30)
+        ))
+        sourcesExpandedBody.addView(bodyHeader)
+
+        sourcesExpandedBody.addView(TextView(this).apply {
+            text = "Downloaded from GitHub and converted on-device to animated WebP (WhatsApp) and vector TGS (Telegram)."
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(theme.mutedFg)
+            setPadding(0, theme.dp(4), 0, theme.dp(10))
+        })
+
+        sourceCheckBoxes.clear()
+        StickerSource.entries.forEach { source ->
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                background = theme.roundedBox(theme.mutedBg, theme.borderColor, 8, 1)
+                setPadding(theme.dp(10), theme.dp(8), theme.dp(10), theme.dp(8))
             }
-            processBtn = theme.makeButton("Download & Process on Device", primary = true, heightDp = 42, textSizeSp = 13.5f).apply {
-                setOnClickListener { startDownloadAndProcess() }
+            val cb = CheckBox(this).apply {
+                isChecked = selectedSources.contains(source)
+                buttonTintList = ColorStateList.valueOf(theme.primaryBg)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedSources.add(source) else selectedSources.remove(source)
+                    updateSourcesSummaryText()
+                }
             }
-            btnRow.addView(processBtn, LinearLayout.LayoutParams(0, theme.dp(42), 1f))
+            sourceCheckBoxes.add(cb)
+            row.addView(cb)
 
-            clearBtn = theme.makeButton("Clear", primary = false, heightDp = 42, textSizeSp = 13f).apply {
-                setOnClickListener { clearDownloadedData() }
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = "${source.displayName}  ·  ${source.licenseLabel}"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(theme.fgColor)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "${source.repoLabel} — ${source.description}"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTextColor(theme.mutedFg)
+                })
             }
-            btnRow.addView(clearBtn, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(42)
-            ).apply { leftMargin = theme.dp(8) })
+            row.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = theme.dp(6)
+            })
+            row.setOnClickListener { if (!isBusy) cb.isChecked = !cb.isChecked }
 
-            addView(btnRow, LinearLayout.LayoutParams(
+            sourcesExpandedBody.addView(row, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = theme.dp(4) })
-
-            progressContainer = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
-                setPadding(0, theme.dp(12), 0, 0)
-
-                progressBar = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100
-                    progress = 0
-                    progressTintList = ColorStateList.valueOf(theme.primaryBg)
-                    progressBackgroundTintList = ColorStateList.valueOf(theme.borderColor)
-                }
-                addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(6)))
-
-                progressLabel = TextView(this@MainActivity).apply {
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(theme.mutedFg)
-                    setPadding(0, theme.dp(6), 0, 0)
-                }
-                addView(progressLabel)
-            }
-            addView(progressContainer)
+            ).apply { bottomMargin = theme.dp(8) })
         }
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        processBtn = theme.makeButton("Download & Process on Device", primary = true, heightDp = 42, textSizeSp = 13.5f).apply {
+            setOnClickListener { startDownloadAndProcess() }
+        }
+        btnRow.addView(processBtn, LinearLayout.LayoutParams(0, theme.dp(42), 1f))
+
+        clearBtn = theme.makeButton("Clear", primary = false, heightDp = 42, textSizeSp = 13f).apply {
+            setOnClickListener { clearDownloadedData() }
+        }
+        btnRow.addView(clearBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(42)
+        ).apply { leftMargin = theme.dp(8) })
+
+        sourcesExpandedBody.addView(btnRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = theme.dp(4) })
+        sourcesCard.addView(sourcesExpandedBody)
+
+        // Live progress (always visible inside card when busy, regardless of collapsed state)
+        progressContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, theme.dp(12), 0, 0)
+
+            progressBar = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = 0
+                progressTintList = ColorStateList.valueOf(theme.primaryBg)
+                progressBackgroundTintList = ColorStateList.valueOf(theme.borderColor)
+            }
+            addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(6)))
+
+            progressLabel = TextView(this@MainActivity).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(theme.mutedFg)
+                setPadding(0, theme.dp(6), 0, 0)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            addView(progressLabel)
+        }
+        sourcesCard.addView(progressContainer)
         content.addView(sourcesCard)
 
+        // Dismissible destructive error banner
+        errorBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = theme.roundedBox(theme.errBg, theme.errBorder, 10, 1)
+            setPadding(theme.dp(12), theme.dp(10), theme.dp(10), theme.dp(10))
+
+            val errCol = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = "Something went wrong"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(theme.errFg)
+                })
+                errorMessageText = TextView(this@MainActivity).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(theme.errFg)
+                    setPadding(0, theme.dp(2), 0, 0)
+                }
+                addView(errorMessageText)
+            }
+            addView(errCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = theme.dp(8)
+            })
+
+            val dismissBtn = theme.makeButton("✕", primary = false, heightDp = 30, textSizeSp = 12f).apply {
+                setTextColor(theme.errFg)
+                background = theme.buttonDrawable(Color.TRANSPARENT, theme.errBorder, 6, 1)
+                setPadding(theme.dp(8), 0, theme.dp(8), 0)
+                setOnClickListener { errorBanner.visibility = View.GONE }
+            }
+            addView(dismissBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, theme.dp(30)
+            ))
+        }
+        content.addView(errorBanner, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = theme.dp(12) })
+
         // Alert Callout
-        val alertBox = LinearLayout(this).apply {
+        alertBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = theme.roundedBox(theme.mutedBg, theme.borderColor, 10, 1)
             setPadding(theme.dp(14), theme.dp(12), theme.dp(14), theme.dp(12))
@@ -259,7 +385,7 @@ class MainActivity : Activity() {
                 setTextColor(theme.fgColor)
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Tap any pack card to open the full animated preview. WhatsApp reads packs from this app; Telegram saves .tgs packs to your account."
+                text = "Tap any pack to preview animations. WhatsApp reads packs from this app; Telegram imports .tgs packs directly."
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(theme.mutedFg)
                 setPadding(0, theme.dp(2), 0, 0)
@@ -280,7 +406,6 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
         ).apply {
             topMargin = theme.dp(12)
-            bottomMargin = theme.dp(12)
         })
 
         // Empty state card
@@ -303,47 +428,80 @@ class MainActivity : Activity() {
                 setPadding(0, theme.dp(4), 0, 0)
             })
         }
-        content.addView(emptyCard)
+        content.addView(emptyCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = theme.dp(12) })
 
         packsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        content.addView(packsContainer)
+        content.addView(packsContainer, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = theme.dp(12) })
 
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         root.requestApplyInsets()
+
+        updateSourcesSummaryText()
+        updateSourcesCardVisibility()
+    }
+
+    private fun updateSourcesSummaryText() {
+        val names = selectedSources.joinToString(", ") { it.displayName }.ifBlank { "None selected" }
+        sourcesSummaryText.text = "Sources · $names"
+    }
+
+    private fun updateSourcesCardVisibility() {
+        val showCollapsed = !sourcesExpanded && packs.isNotEmpty()
+        sourcesCollapsedRow.visibility = if (showCollapsed) View.VISIBLE else View.GONE
+        sourcesExpandedBody.visibility = if (showCollapsed) View.GONE else View.VISIBLE
+        collapseSourcesBtn.visibility = if (packs.isNotEmpty()) View.VISIBLE else View.GONE
+        clearBtn.visibility = if (packs.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun showError(message: String) {
+        errorMessageText.text = message
+        errorBanner.visibility = View.VISIBLE
     }
 
     private fun startDownloadAndProcess() {
         if (isBusy) return
         if (selectedSources.isEmpty()) {
-            toast("Select at least one official source")
+            showError("Select at least one official source to download.")
             return
         }
+        errorBanner.visibility = View.GONE
         val toFetch = selectedSources.toList()
-        setBusy(true, "Preparing downloads…", 0)
+        setBusy(true, "Preparing downloads…", 0, indeterminate = true)
         scope.launch {
             try {
                 val index = withContext(Dispatchers.IO) {
                     packBuilder.downloadAndProcess(toFetch) { p ->
-                        val pct = if (p.total > 0) (p.current * 100 / p.total).coerceIn(0, 100) else 0
+                        val isDl = p.stage == "Downloading"
+                        val pct = if (!isDl && p.total > 0) (p.current * 100 / p.total).coerceIn(0, 100) else 0
                         runOnUiThread {
-                            progressBar.isIndeterminate = p.stage == "Downloading"
+                            progressBar.isIndeterminate = isDl
                             progressBar.progress = pct
-                            progressLabel.text = "${p.stage}: ${p.detail}"
+                            progressLabel.text = if (isDl) {
+                                p.detail
+                            } else {
+                                "${p.stage} · ${p.current}/${p.total} ($pct%)"
+                            }
+                            processBtn.text = if (isDl) "Downloading…" else "Processing $pct%…"
                         }
                     }
                 }
                 thumbCache.clear()
                 packs = index.packs
+                sourcesExpanded = false
                 setBusy(false)
                 refreshPacksUi()
                 toast("Processed ${packs.size} packs on device!")
             } catch (e: Exception) {
                 setBusy(false)
-                toast("Error: ${e.message ?: e.javaClass.simpleName}")
+                showError(e.message ?: e.javaClass.simpleName)
             }
         }
     }
@@ -354,19 +512,28 @@ class MainActivity : Activity() {
         File(cacheDir, "telegram").deleteRecursively()
         thumbCache.clear()
         packs = emptyList()
+        sourcesExpanded = true
+        errorBanner.visibility = View.GONE
         refreshPacksUi()
         toast("Cleared downloaded sticker data")
     }
 
-    private fun setBusy(busy: Boolean, label: String = "", progress: Int = 0) {
+    private fun setBusy(busy: Boolean, label: String = "", progress: Int = 0, indeterminate: Boolean = true) {
         isBusy = busy
         processBtn.isEnabled = !busy
+        quickSyncBtn.isEnabled = !busy
         clearBtn.isEnabled = !busy
+        sourceCheckBoxes.forEach { it.isEnabled = !busy }
         progressContainer.visibility = if (busy) View.VISIBLE else View.GONE
         if (busy) {
-            progressBar.isIndeterminate = progress == 0
+            progressBar.isIndeterminate = indeterminate
             progressBar.progress = progress
             progressLabel.text = label
+            processBtn.text = "Downloading…"
+            quickSyncBtn.text = "…"
+        } else {
+            processBtn.text = "Download & Process on Device"
+            quickSyncBtn.text = "Sync"
         }
     }
 
@@ -398,9 +565,10 @@ class MainActivity : Activity() {
     }
 
     private fun refreshPacksUi() {
+        updateSourcesCardVisibility()
         packsContainer.removeAllViews()
         emptyCard.visibility = if (packs.isEmpty()) View.VISIBLE else View.GONE
-        clearBtn.visibility = if (packs.isEmpty()) View.GONE else View.VISIBLE
+        alertBox.visibility = if (packs.isEmpty()) View.VISIBLE else View.GONE
 
         var waAddedCount = 0
         for (pack in packs) {
@@ -473,7 +641,7 @@ class MainActivity : Activity() {
             }
             val previewItems = pack.stickers.take(PREVIEW_STRIP_COUNT)
             for (i in 0 until PREVIEW_STRIP_COUNT) {
-                val boxLp = LinearLayout.LayoutParams(0, theme.dp(46), 1f).apply {
+                val boxLp = LinearLayout.LayoutParams(0, theme.dp(48), 1f).apply {
                     if (i < PREVIEW_STRIP_COUNT - 1) rightMargin = theme.dp(6)
                 }
                 if (i < previewItems.size) {
@@ -484,7 +652,6 @@ class MainActivity : Activity() {
                             scaleType = ImageView.ScaleType.FIT_CENTER
                         }
                         addView(iv, FrameLayout.LayoutParams(theme.dp(38), theme.dp(38), Gravity.CENTER))
-                        // Decode thumbnail off main thread
                         scope.launch {
                             val bmp = withContext(Dispatchers.IO) {
                                 loadCachedBitmap(pack.identifier, s.imageFile, theme.dp(38))
@@ -579,7 +746,7 @@ class MainActivity : Activity() {
     private fun launchWhatsAppAdd(pack: StickerPack) {
         if (!WhatsAppExporter.isInstalled(this)) {
             addAllWhatsAppMode = false
-            toast("WhatsApp is not installed")
+            showError("WhatsApp is not installed on this device.")
             return
         }
         try {
@@ -587,13 +754,14 @@ class MainActivity : Activity() {
             startActivityForResult(WhatsAppExporter.createAddPackIntent(this, pack), REQ_ADD_WHATSAPP)
         } catch (_: ActivityNotFoundException) {
             addAllWhatsAppMode = false
-            toast("Could not open WhatsApp sticker importer")
+            showError("Could not open WhatsApp sticker importer.")
         }
     }
 
     private fun launchTelegramExport(pack: StickerPack) {
         if (isBusy) return
-        setBusy(true, "Preparing ${pack.name} for Telegram…", 0)
+        errorBanner.visibility = View.GONE
+        setBusy(true, "Preparing ${pack.name} for Telegram…", 0, indeterminate = true)
         scope.launch {
             try {
                 val intent = TelegramExporter.exportPack(this@MainActivity, pack) { status ->
@@ -603,11 +771,11 @@ class MainActivity : Activity() {
                 try {
                     startActivity(intent)
                 } catch (_: ActivityNotFoundException) {
-                    toast("Telegram is not installed")
+                    showError("Telegram is not installed on this device.")
                 }
             } catch (e: Exception) {
                 setBusy(false)
-                toast("Telegram export error: ${e.message ?: e.javaClass.simpleName}")
+                showError("Telegram export error: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
@@ -621,7 +789,7 @@ class MainActivity : Activity() {
             refreshPacksUi()
             if (error != null) {
                 addAllWhatsAppMode = false
-                toast("WhatsApp error: $error")
+                showError("WhatsApp rejected pack: $error")
                 return
             }
             if (addAllWhatsAppMode && resultCode == RESULT_OK) {
