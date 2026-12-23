@@ -6,7 +6,7 @@ No sticker media is bundled in this repository — everything is fetched from up
 
 ## Download
 
-Grab the latest prebuilt **`ClawdStickers-android.apk`** and **`ClawdStickers-ios-unsigned.ipa`** directly from [GitHub Releases](https://github.com/itzzexcel/clawd-stickers-android/releases).
+Grab the latest prebuilt **`ClawdStickers-android.apk`** and **`ClawdStickers-ios-unsigned.ipa`** directly from [GitHub Releases](https://github.com/itzzexcel/clawd-stickers/releases).
 - **Android**: install `ClawdStickers-android.apk` (Android 8.0+).
 - **iOS**: sideload `ClawdStickers-ios-unsigned.ipa` using AltStore, SideStore, or Sideloadly (iOS 16+).
 

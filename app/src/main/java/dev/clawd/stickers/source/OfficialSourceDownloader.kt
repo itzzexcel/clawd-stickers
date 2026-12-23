@@ -13,7 +13,7 @@ import java.util.zip.ZipInputStream
 class OfficialSourceDownloader(private val rawRootDir: File) {
 
     companion object {
-        private const val USER_AGENT = "clawd-stickers-android/1.0"
+        private const val USER_AGENT = "clawd-stickers/1.0"
         private const val CLAWD_400_ZIP_URL =
             "https://github.com/khiqwq/clawd-400/archive/refs/heads/main.zip"
         private const val CLAWDMOJI_LATEST_API_URL =

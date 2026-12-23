@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "clawd-stickers-android"
+rootProject.name = "clawd-stickers"
 include(":app")

@@ -68,6 +68,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - name: Download APK artifact
         uses: actions/download-artifact@v4
         with:
@@ -87,6 +88,7 @@ jobs:
       - name: Publish to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
@@ -102,6 +104,6 @@ jobs:
               gh release edit "$TAG" --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --prerelease
               gh release upload "$TAG" dist/out/* --clobber
             else
-              gh release create "$TAG" dist/out/* --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --prerelease
+              gh release create "$TAG" dist/out/* --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --prerelease --target "${{ github.sha }}"
             fi
           fi
