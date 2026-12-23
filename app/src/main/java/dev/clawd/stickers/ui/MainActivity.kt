@@ -60,7 +60,6 @@ class MainActivity : Activity() {
         private const val PREVIEW_STRIP_COUNT = 5
         private const val PREFS_NAME = "clawd_stickers_prefs"
         private const val KEY_TG_SENT_BATCHES = "tg_sent_batches"
-        private const val KEY_TG_SENT_STATIC = "tg_sent_static_batches"
         private const val KEY_TG_SENT_SMALL = "tg_sent_small_batches"
         private const val KEY_TG_BOT_TOKEN = "tg_bot_token"
         private const val KEY_TG_BOT_USERNAME = "tg_bot_username"
@@ -987,7 +986,6 @@ class MainActivity : Activity() {
     private fun clearSentTelegramBatches() {
         prefs().edit()
             .remove(KEY_TG_SENT_BATCHES)
-            .remove(KEY_TG_SENT_STATIC)
             .remove(KEY_TG_SENT_SMALL)
             .remove(KEY_TG_BOT_LINKS)
             .apply()
@@ -1025,12 +1023,6 @@ class MainActivity : Activity() {
             idPrefix = "tg_bot",
             titlePrefix = "Clawd Animated"
         )
-        val staticBatches = TelegramExporter.buildBatches(
-            packs,
-            maxPerPack = TelegramExporter.MAX_STATIC_STICKERS_PER_PACK,
-            idPrefix = "tg_static",
-            titlePrefix = "Clawd Static"
-        )
         val smallBatches = TelegramExporter.buildBatches(
             packs,
             maxPerPack = TelegramExporter.SAFE_NATIVE_ANIMATED_PER_PACK,
@@ -1040,7 +1032,7 @@ class MainActivity : Activity() {
         if (botBatches.isEmpty()) return
         val totalStickers = packs.sumOf { it.stickers.size }
 
-        var activeTab = initialTab.coerceIn(0, 2)
+        var activeTab = initialTab.coerceIn(0, 1)
         var isWorking = false
         var cancelRequested = false
         var setupExpanded = getBotToken().isBlank() || getBotUserId() <= 0L
@@ -1066,20 +1058,20 @@ class MainActivity : Activity() {
             setTextColor(theme.fgColor)
         })
         card.addView(TextView(this).apply {
-            text = "$totalStickers stickers · choose animated Bot API, direct static PNG, or small ≤8 chunks."
+            text = "$totalStickers animated stickers · upload 4×120 via Bot API or send direct ≤8 chunks."
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(theme.mutedFg)
             setPadding(0, theme.dp(2), 0, theme.dp(10))
         })
 
-        // 3-tab segmented switcher
+        // 2-tab segmented switcher
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = theme.roundedBox(theme.mutedBg, theme.borderColor, 10, 1)
             setPadding(theme.dp(3), theme.dp(3), theme.dp(3), theme.dp(3))
         }
-        val tabLabels = listOf("Bot API", "Static 4×120", "Small ≤8")
-        val tabButtons = ArrayList<TextView>(3)
+        val tabLabels = listOf("Bot API (4×120)", "Small ≤8")
+        val tabButtons = ArrayList<TextView>(2)
         for (i in tabLabels.indices) {
             val tv = TextView(this).apply {
                 text = tabLabels[i]
@@ -1343,7 +1335,7 @@ class MainActivity : Activity() {
             }
         }
 
-        fun runDirectIntent(batch: TelegramExporter.TelegramBatch, staticPng: Boolean, prefKey: String) {
+        fun runDirectIntent(batch: TelegramExporter.TelegramBatch) {
             if (isWorking) return
             isWorking = true
             statusText.visibility = View.VISIBLE
@@ -1355,33 +1347,20 @@ class MainActivity : Activity() {
 
             scope.launch {
                 try {
-                    val intent = if (staticPng) {
-                        TelegramExporter.exportStaticPngBatch(this@MainActivity, batch) { msg ->
-                            val m = Regex("""\((\d+)/(\d+)\)""").find(msg)
-                            val pct = if (m != null) {
-                                (m.groupValues[1].toInt() * 100 / m.groupValues[2].toInt().coerceAtLeast(1)).coerceIn(0, 100)
-                            } else 0
-                            runOnUiThread {
-                                statusText.text = "${batch.title}: $msg"
-                                dialogProgress.progress = pct
-                            }
-                        }
-                    } else {
-                        TelegramExporter.exportBatch(this@MainActivity, batch) { msg ->
-                            val m = Regex("""\((\d+)/(\d+)\)""").find(msg)
-                            val pct = if (m != null) {
-                                (m.groupValues[1].toInt() * 100 / m.groupValues[2].toInt().coerceAtLeast(1)).coerceIn(0, 100)
-                            } else 0
-                            runOnUiThread {
-                                statusText.text = "${batch.title}: $msg"
-                                dialogProgress.progress = pct
-                            }
+                    val intent = TelegramExporter.exportBatch(this@MainActivity, batch) { msg ->
+                        val m = Regex("""\((\d+)/(\d+)\)""").find(msg)
+                        val pct = if (m != null) {
+                            (m.groupValues[1].toInt() * 100 / m.groupValues[2].toInt().coerceAtLeast(1)).coerceIn(0, 100)
+                        } else 0
+                        runOnUiThread {
+                            statusText.text = "${batch.title}: $msg"
+                            dialogProgress.progress = pct
                         }
                     }
                     isWorking = false
                     statusText.visibility = View.GONE
                     dialogProgress.visibility = View.GONE
-                    markBatchSent(prefKey, batch.id)
+                    markBatchSent(KEY_TG_SENT_SMALL, batch.id)
                     renderAll()
                     refreshPacksUi()
                     try {
@@ -1505,28 +1484,6 @@ class MainActivity : Activity() {
                         ).apply { bottomMargin = theme.dp(8) })
                     }
                 }
-                1 -> {
-                    modeHint.text = "No bot needed! Imports static 512×512 PNGs straight into Telegram/Nekogram (${staticBatches.size} packs of up to 120) with zero flood limit."
-                    val sent = getSentBatchSet(KEY_TG_SENT_STATIC)
-                    val firstUnsent = staticBatches.firstOrNull { !sent.contains(it.id) }
-                    primaryActionBtn.isEnabled = !isWorking
-                    primaryActionBtn.text = if (firstUnsent != null) {
-                        "Send Next: ${firstUnsent.title} (${firstUnsent.stickers.size})"
-                    } else {
-                        "✓ All ${staticBatches.size} Static Packs Sent (Tap to Resend #1)"
-                    }
-                    primaryActionBtn.setOnClickListener {
-                        runDirectIntent(firstUnsent ?: staticBatches[0], staticPng = true, prefKey = KEY_TG_SENT_STATIC)
-                    }
-                    for (batch in staticBatches) {
-                        val isSent = sent.contains(batch.id)
-                        listCol.addView(buildDirectBatchRow(batch, isSent, !isWorking) {
-                            runDirectIntent(batch, staticPng = true, prefKey = KEY_TG_SENT_STATIC)
-                        }, LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { bottomMargin = theme.dp(8) })
-                    }
-                }
                 else -> {
                     modeHint.text = "Direct animated .tgs in chunks of ≤8 stickers (avoids Telegram/Nekogram's ~10-sticker burst flood limit). Wait ~60s between sends."
                     val sent = getSentBatchSet(KEY_TG_SENT_SMALL)
@@ -1538,12 +1495,12 @@ class MainActivity : Activity() {
                         "✓ All ${smallBatches.size} Small Packs Sent (Tap to Resend #1)"
                     }
                     primaryActionBtn.setOnClickListener {
-                        runDirectIntent(firstUnsent ?: smallBatches[0], staticPng = false, prefKey = KEY_TG_SENT_SMALL)
+                        runDirectIntent(firstUnsent ?: smallBatches[0])
                     }
                     for (batch in smallBatches) {
                         val isSent = sent.contains(batch.id)
                         listCol.addView(buildDirectBatchRow(batch, isSent, !isWorking) {
-                            runDirectIntent(batch, staticPng = false, prefKey = KEY_TG_SENT_SMALL)
+                            runDirectIntent(batch)
                         }, LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                         ).apply { bottomMargin = theme.dp(8) })
@@ -1754,32 +1711,6 @@ class MainActivity : Activity() {
         card.addView(botBtn, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
         ).apply { bottomMargin = theme.dp(8) })
-
-        val staticBtn = theme.makeButton("Send Static PNG to Telegram (Instant)", primary = false, heightDp = 42, textSizeSp = 13f).apply {
-            setOnClickListener {
-                dialog.dismiss()
-                setBusy(true, "Rendering static PNGs…", 0, indeterminate = true)
-                scope.launch {
-                    try {
-                        val intent = TelegramExporter.exportStaticPngPack(this@MainActivity, pack) { msg ->
-                            runOnUiThread { progressLabel.text = msg }
-                        }
-                        setBusy(false)
-                        try {
-                            startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            showError("Telegram / Nekogram is not installed on this device.")
-                        }
-                    } catch (e: Exception) {
-                        setBusy(false)
-                        showError("Static PNG export error: ${e.message ?: e.javaClass.simpleName}")
-                    }
-                }
-            }
-        }
-        card.addView(staticBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, theme.dp(42)
-        ).apply { bottomMargin = theme.dp(10) })
 
         card.addView(TextView(this).apply {
             text = "Or send animated (.tgs) in safe ≤8 chunks:"

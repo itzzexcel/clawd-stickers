@@ -4,11 +4,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.clawd.stickers.model.StickerEntry
@@ -19,21 +14,16 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
- * Generates Telegram-compatible stickers on-device:
- * - Animated vector Lottie `.tgs` (C++20 + zlib) for Bot API 7.2+ (up to 120 per pack)
- *   or small direct intents (<= 8 per send to avoid Telegram/Nekogram's `uploadMedia` burst bug).
- * - Static 512x512 PNG for direct intents (up to 120 per pack with zero flood limit).
+ * Generates Telegram-compatible animated vector Lottie `.tgs` stickers on-device (C++20 + zlib):
+ * - Bot API 7.2+ sequential uploads (up to 120 per pack, immune to client flood bugs).
+ * - Small direct intents (<= 8 per send to avoid Telegram/Nekogram's `uploadMedia` burst bug).
  */
 object TelegramExporter {
 
     const val MAX_BOT_API_STICKERS_PER_PACK = 120
-    const val MAX_STATIC_STICKERS_PER_PACK = 120
     const val SAFE_NATIVE_ANIMATED_PER_PACK = 8
     const val MAX_ANIMATED_STICKERS_PER_PACK = 50
 
@@ -41,8 +31,6 @@ object TelegramExporter {
     private const val EXTRA_EMOJIS = "STICKER_EMOJIS"
     private const val EXTRA_IMPORTER = "IMPORTER"
     private const val MIME_TGS = "application/x-tgsticker"
-    private const val MIME_PNG = "image/png"
-    private const val CANVAS_SIZE = 512
 
     data class TelegramBatchItem(
         val packId: String,
@@ -196,111 +184,6 @@ object TelegramExporter {
             emojis = pairs.map { it.second.emoji },
             mimeType = MIME_TGS
         )
-    }
-
-    /**
-     * Exports a pack as static 512x512 PNG stickers for direct Telegram/Nekogram import
-     * (no bot required and immune to animated `uploadMedia` flood limits).
-     */
-    suspend fun exportStaticPngPack(
-        context: Context,
-        pack: StickerPack,
-        onStatus: (String) -> Unit
-    ): Intent {
-        val items = pack.stickers.map { TelegramBatchItem(pack.identifier, it) }
-        return exportStaticPngItems(context, items, onStatus)
-    }
-
-    /**
-     * Exports a merged batch (up to 120 stickers) as static 512x512 PNG stickers.
-     */
-    suspend fun exportStaticPngBatch(
-        context: Context,
-        batch: TelegramBatch,
-        onStatus: (String) -> Unit
-    ): Intent {
-        val items = batch.items.ifEmpty {
-            batch.stickers.map { TelegramBatchItem(batch.id, it) }
-        }
-        return exportStaticPngItems(context, items, onStatus)
-    }
-
-    private suspend fun exportStaticPngItems(
-        context: Context,
-        items: List<TelegramBatchItem>,
-        onStatus: (String) -> Unit
-    ): Intent = withContext(Dispatchers.Default) {
-        val outDir = File(context.cacheDir, "telegram/static_png").apply { mkdirs() }
-        val packsDir = File(context.filesDir, "packs")
-        val total = items.size
-        var done = 0
-
-        val generatedFiles = items.mapIndexed { idx, item ->
-            async {
-                val stem = safeStem(item.sticker.imageFile)
-                val pngName = "${safeStem(item.packId)}_${stem}.png"
-                val pngFile = File(outDir, pngName)
-                if (!pngFile.exists() || pngFile.length() == 0L) {
-                    val processedFile = File(File(packsDir, item.packId), item.sticker.imageFile)
-                    val srcFile = if (processedFile.exists()) {
-                        processedFile
-                    } else {
-                        File(item.sticker.sourceFilePath)
-                    }
-                    require(srcFile.exists()) {
-                        "Image missing for ${item.sticker.imageFile}. Re-download the pack first."
-                    }
-                    writeStatic512Png(srcFile, pngFile)
-                }
-                val n = synchronized(outDir) { ++done }
-                onStatus("Rendering static PNG ($n/$total)…")
-                idx to pngFile
-            }
-        }.awaitAll().sortedBy { it.first }.map { it.second }
-
-        buildCreatePackIntent(
-            context = context,
-            files = generatedFiles,
-            emojis = items.map { it.sticker.emoji },
-            mimeType = MIME_PNG
-        )
-    }
-
-    private fun writeStatic512Png(srcFile: File, dstFile: File) {
-        val decoded = BitmapFactory.decodeFile(srcFile.absolutePath)
-            ?: throw IllegalStateException("Could not decode ${srcFile.name}")
-        var outBmp: Bitmap? = null
-        try {
-            val bitmapToSave = if (decoded.width == CANVAS_SIZE && decoded.height == CANVAS_SIZE) {
-                decoded
-            } else {
-                val canvasBmp = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
-                outBmp = canvasBmp
-                val canvas = Canvas(canvasBmp)
-                val scale = min(
-                    CANVAS_SIZE.toFloat() / decoded.width.coerceAtLeast(1),
-                    CANVAS_SIZE.toFloat() / decoded.height.coerceAtLeast(1)
-                )
-                val drawW = (decoded.width * scale).roundToInt().coerceIn(1, CANVAS_SIZE)
-                val drawH = (decoded.height * scale).roundToInt().coerceIn(1, CANVAS_SIZE)
-                val left = (CANVAS_SIZE - drawW) / 2
-                val top = (CANVAS_SIZE - drawH) / 2
-                val paint = Paint().apply { isFilterBitmap = false }
-                canvas.drawBitmap(decoded, null, Rect(left, top, left + drawW, top + drawH), paint)
-                canvasBmp
-            }
-            val tmp = File(dstFile.parentFile, "${dstFile.name}.tmp")
-            FileOutputStream(tmp).use { fos ->
-                bitmapToSave.compress(Bitmap.CompressFormat.PNG, 100, fos)
-            }
-            if (!tmp.renameTo(dstFile)) {
-                tmp.copyTo(dstFile, overwrite = true)
-                tmp.delete()
-            }
-        } finally {
-            outBmp?.recycle()
-            decoded.recycle()
-        }
     }
 
     private fun buildCreatePackIntent(
