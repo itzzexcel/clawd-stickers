@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Clawd pixel-art body -->
+    <path
+        android:fillColor="#DE886D"
+        android:pathData="M7,8h10v6h-10zM5.5,10h1.5v2h-1.5zM17,10h1.5v2h-1.5zM7.5,14h1.3v2.2h-1.3zM9.8,14h1.3v2.2h-1.3zM12.9,14h1.3v2.2h-1.3zM15.2,14h1.3v2.2h-1.3z" />
+    <!-- Eyes -->
+    <path
+        android:fillColor="#18181B"
+        android:pathData="M9.3,9.7h1.2v2h-1.2zM13.5,9.7h1.2v2h-1.2z" />
+</vector>

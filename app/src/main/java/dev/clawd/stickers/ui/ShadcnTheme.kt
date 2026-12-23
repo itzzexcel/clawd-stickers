@@ -1,0 +1,178 @@
+package dev.clawd.stickers.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.util.TypedValue
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.Button
+import java.io.File
+
+/**
+ * Shared shadcn/ui Zinc design tokens (adaptive light/dark) and native Android View helpers.
+ */
+class ShadcnTheme(private val context: Context) {
+
+    val isDark: Boolean
+    val bgColor: Int
+    val cardBg: Int
+    val mutedBg: Int
+    val borderColor: Int
+    val fgColor: Int
+    val mutedFg: Int
+    val primaryBg: Int
+    val primaryFg: Int
+    val secondaryBg: Int
+    val secondaryFg: Int
+    val okBg: Int
+    val okBorder: Int
+    val okFg: Int
+    val rippleColor: Int
+
+    init {
+        val nightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        isDark = nightMask == Configuration.UI_MODE_NIGHT_YES
+        if (isDark) {
+            bgColor = Color.parseColor("#09090B")
+            cardBg = Color.parseColor("#111113")
+            mutedBg = Color.parseColor("#18181B")
+            borderColor = Color.parseColor("#27272A")
+            fgColor = Color.parseColor("#FAFAFA")
+            mutedFg = Color.parseColor("#A1A1AA")
+            primaryBg = Color.parseColor("#FAFAFA")
+            primaryFg = Color.parseColor("#18181B")
+            secondaryBg = Color.parseColor("#27272A")
+            secondaryFg = Color.parseColor("#FAFAFA")
+            okBg = Color.parseColor("#052E16")
+            okBorder = Color.parseColor("#14532D")
+            okFg = Color.parseColor("#4ADE80")
+            rippleColor = Color.parseColor("#33FFFFFF")
+        } else {
+            bgColor = Color.parseColor("#FFFFFF")
+            cardBg = Color.parseColor("#FFFFFF")
+            mutedBg = Color.parseColor("#F4F4F5")
+            borderColor = Color.parseColor("#E4E4E7")
+            fgColor = Color.parseColor("#09090B")
+            mutedFg = Color.parseColor("#71717A")
+            primaryBg = Color.parseColor("#18181B")
+            primaryFg = Color.parseColor("#FAFAFA")
+            secondaryBg = Color.parseColor("#F4F4F5")
+            secondaryFg = Color.parseColor("#18181B")
+            okBg = Color.parseColor("#ECFDF5")
+            okBorder = Color.parseColor("#A7F3D0")
+            okFg = Color.parseColor("#047857")
+            rippleColor = Color.parseColor("#22000000")
+        }
+    }
+
+    fun dp(v: Int): Int = Math.round(v * context.resources.displayMetrics.density)
+
+    fun roundedBox(fill: Int, stroke: Int, radiusDp: Int, strokeDp: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fill)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeDp > 0) setStroke(maxOf(1, dp(strokeDp)), stroke)
+        }
+    }
+
+    fun buttonDrawable(fill: Int, stroke: Int, radiusDp: Int, strokeDp: Int): RippleDrawable {
+        val content = roundedBox(fill, stroke, radiusDp, strokeDp)
+        val mask = roundedBox(Color.WHITE, Color.TRANSPARENT, radiusDp, 0)
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
+    }
+
+    fun makeButton(
+        text: String,
+        primary: Boolean,
+        heightDp: Int = 40,
+        textSizeSp: Float = 13f
+    ): Button {
+        return Button(context).apply {
+            this.text = text
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            elevation = 0f
+            stateListAnimator = null
+            minHeight = dp(heightDp)
+            minimumHeight = dp(heightDp)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(14), 0, dp(14), 0)
+            if (primary) {
+                setTextColor(primaryFg)
+                background = buttonDrawable(primaryBg, Color.TRANSPARENT, 8, 0)
+            } else {
+                setTextColor(secondaryFg)
+                background = buttonDrawable(cardBg, borderColor, 8, 1)
+            }
+        }
+    }
+
+    /** Must be called AFTER setContentView() so DecorView is non-null. */
+    @Suppress("DEPRECATION")
+    fun applySystemBars(activity: Activity) {
+        val window = activity.window
+        window.statusBarColor = bgColor
+        window.navigationBarColor = bgColor
+        val decor = window.decorView
+        if (Build.VERSION.SDK_INT >= 30) {
+            val controller = decor.windowInsetsController ?: return
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            controller.setSystemBarsAppearance(if (isDark) 0 else mask, mask)
+        }
+    }
+
+    fun applyEdgeToEdgePadding(root: View, padHDp: Int, padTopDp: Int, padBottomDp: Int) {
+        val pH = dp(padHDp)
+        val pT = dp(padTopDp)
+        val pB = dp(padBottomDp)
+        root.setPadding(pH, pT, pH, pB)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                v.setPadding(pH + bars.left, pT + bars.top, pH + bars.right, pB + bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(
+                    pH + insets.systemWindowInsetLeft,
+                    pT + insets.systemWindowInsetTop,
+                    pH + insets.systemWindowInsetRight,
+                    pB + insets.systemWindowInsetBottom
+                )
+            }
+            insets
+        }
+    }
+
+    companion object {
+        fun loadAnimatedDrawable(context: Context, file: File): Drawable? {
+            if (!file.exists()) return null
+            return try {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    val src = ImageDecoder.createSource(file)
+                    ImageDecoder.decodeDrawable(src)
+                } else {
+                    val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+                    BitmapDrawable(context.resources, bmp)
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
