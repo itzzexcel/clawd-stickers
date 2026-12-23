@@ -93,17 +93,18 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
             if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release edit "$TAG" --prerelease=false --latest
               gh release upload "$TAG" dist/out/* --clobber
             else
-              gh release create "$TAG" dist/out/* --title "Clawd Stickers $TAG" --generate-notes
+              gh release create "$TAG" dist/out/* --title "Clawd Stickers $TAG" --generate-notes --latest
             fi
           else
             TAG="latest"
             NOTES="Rolling build from \`main\` (${GITHUB_SHA::7}). Includes **ClawdStickers-android.apk** (arm64-v8a / armeabi-v7a / x86_64) and **ClawdStickers-ios-unsigned.ipa** (sideload with AltStore / SideStore / Sideloadly)."
             if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release edit "$TAG" --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --prerelease
+              gh release edit "$TAG" --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --prerelease=false --latest
               gh release upload "$TAG" dist/out/* --clobber
             else
-              gh release create "$TAG" dist/out/* --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --prerelease --target "${{ github.sha }}"
+              gh release create "$TAG" dist/out/* --title "Latest Build (${GITHUB_SHA::7})" --notes "$NOTES" --latest --target "${{ github.sha }}"
             fi
           fi
