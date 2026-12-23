@@ -18,12 +18,13 @@ import java.util.Locale
 
 /**
  * Generates Telegram-compatible animated vector Lottie `.tgs` stickers on-device (C++20 + zlib):
- * - Bot API 7.2+ sequential uploads (up to 120 per pack, immune to client flood bugs).
+ * - Bot API 7.2+ single-request `createNewStickerSet` uploads (up to 50 per pack, eliminating
+ *   `addStickerToSet` flood waits).
  * - Small direct intents (<= 8 per send to avoid Telegram/Nekogram's `uploadMedia` burst bug).
  */
 object TelegramExporter {
 
-    const val MAX_BOT_API_STICKERS_PER_PACK = 120
+    const val MAX_BOT_API_STICKERS_PER_PACK = 50
     const val SAFE_NATIVE_ANIMATED_PER_PACK = 8
     const val MAX_ANIMATED_STICKERS_PER_PACK = 50
 

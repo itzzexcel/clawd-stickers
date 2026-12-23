@@ -22,6 +22,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -1058,7 +1059,7 @@ class MainActivity : Activity() {
             setTextColor(theme.fgColor)
         })
         card.addView(TextView(this).apply {
-            text = "$totalStickers animated stickers · upload 4×120 via Bot API or send direct ≤8 chunks."
+            text = "$totalStickers animated stickers · upload 9×50 via Bot API or send direct ≤8 chunks."
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(theme.mutedFg)
             setPadding(0, theme.dp(2), 0, theme.dp(10))
@@ -1070,7 +1071,7 @@ class MainActivity : Activity() {
             background = theme.roundedBox(theme.mutedBg, theme.borderColor, 10, 1)
             setPadding(theme.dp(3), theme.dp(3), theme.dp(3), theme.dp(3))
         }
-        val tabLabels = listOf("Bot API (4×120)", "Small ≤8")
+        val tabLabels = listOf("Bot API (9×50)", "Small ≤8")
         val tabButtons = ArrayList<TextView>(2)
         for (i in tabLabels.indices) {
             val tv = TextView(this).apply {
@@ -1265,6 +1266,7 @@ class MainActivity : Activity() {
             val creds = resolveBotCredentialsOrWarn() ?: return
             val (token, botUsername, userId) = creds
 
+            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             isWorking = true
             cancelRequested = false
             statusText.visibility = View.VISIBLE
@@ -1305,7 +1307,14 @@ class MainActivity : Activity() {
                                     dialogProgress.progress = pct
                                 }
                             },
-                            isCancelled = { cancelRequested }
+                            isCancelled = { cancelRequested },
+                            onPackCreated = { _, url ->
+                                runOnUiThread {
+                                    saveBotPackLink(batch.id, url)
+                                    refreshPacksUi()
+                                    renderAll()
+                                }
+                            }
                         )
                         saveBotPackLink(batch.id, result.shareUrl)
                         lastUrl = result.shareUrl
@@ -1331,6 +1340,8 @@ class MainActivity : Activity() {
                     dialogProgress.visibility = View.GONE
                     statusText.text = "Error: ${e.message ?: e.javaClass.simpleName}"
                     renderAll()
+                } finally {
+                    dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
         }
@@ -1405,7 +1416,7 @@ class MainActivity : Activity() {
                 botSetupSummary.text = if (savedUser.isNotBlank() && savedId > 0L) {
                     "✓ @$savedUser · ID $savedId"
                 } else {
-                    "Bot Setup (required for animated 4×120)"
+                    "Bot Setup (required for animated 9×50)"
                 }
                 botEditToggle.text = if (setupExpanded) "Hide" else "Edit"
                 botEditToggle.isEnabled = !isWorking
@@ -1415,7 +1426,7 @@ class MainActivity : Activity() {
             listCol.removeAllViews()
             when (activeTab) {
                 0 -> {
-                    modeHint.text = "Creates ${botBatches.size} animated .tgs packs (≤120 each) sequentially via Bot API. Auto-retries HTTP 429; avoids Nekogram's flood bug."
+                    modeHint.text = "Creates ${botBatches.size} animated .tgs packs (≤50 each, 1 request/pack via Bot API). Auto-retries HTTP 429."
                     val links = getBotPackLinks()
                     val remaining = botBatches.filter { !links.containsKey(it.id) }
                     if (isWorking) {

@@ -23,12 +23,20 @@ import java.util.Locale
  */
 object TelegramBotApiUploader {
 
+    const val MAX_INITIAL_STICKERS = 50
     private const val API_BASE = "https://api.telegram.org/bot"
     private const val CONNECT_TIMEOUT_MS = 15_000
-    private const val READ_TIMEOUT_MS = 30_000
-    private const val INTER_STICKER_DELAY_MS = 180L
+    private const val READ_TIMEOUT_MS = 60_000
+    private const val INTER_STICKER_DELAY_MS = 1_200L
     private const val MAX_RATE_LIMIT_RETRIES = 4
     private val rng = SecureRandom()
+
+    data class MultipartFile(
+        val fieldName: String,
+        val fileName: String,
+        val mimeType: String,
+        val bytes: ByteArray
+    )
 
     data class BotInfo(
         val id: Long,
@@ -176,8 +184,22 @@ object TelegramBotApiUploader {
         fileName: String,
         fileMimeType: String,
         fileBytes: ByteArray
+    ): ByteArray = buildMultipartBody(
+        boundary = boundary,
+        fields = fields,
+        files = listOf(MultipartFile(fileFieldName, fileName, fileMimeType, fileBytes))
+    )
+
+    /**
+     * Builds an RFC 7578 `multipart/form-data` payload with text fields and multiple binary file parts.
+     */
+    fun buildMultipartBody(
+        boundary: String,
+        fields: Map<String, String>,
+        files: List<MultipartFile>
     ): ByteArray {
-        val out = ByteArrayOutputStream(fileBytes.size + 1024)
+        val totalFileBytes = files.sumOf { it.bytes.size }
+        val out = ByteArrayOutputStream(totalFileBytes + 1024 + files.size * 160)
         val crlf = "\r\n"
         for ((k, v) in fields) {
             out.write("--$boundary$crlf".toByteArray(Charsets.UTF_8))
@@ -185,14 +207,16 @@ object TelegramBotApiUploader {
             out.write(v.toByteArray(Charsets.UTF_8))
             out.write(crlf.toByteArray(Charsets.UTF_8))
         }
-        out.write("--$boundary$crlf".toByteArray(Charsets.UTF_8))
-        out.write(
-            "Content-Disposition: form-data; name=\"$fileFieldName\"; filename=\"$fileName\"$crlf"
-                .toByteArray(Charsets.UTF_8)
-        )
-        out.write("Content-Type: $fileMimeType$crlf$crlf".toByteArray(Charsets.UTF_8))
-        out.write(fileBytes)
-        out.write(crlf.toByteArray(Charsets.UTF_8))
+        for (file in files) {
+            out.write("--$boundary$crlf".toByteArray(Charsets.UTF_8))
+            out.write(
+                "Content-Disposition: form-data; name=\"${file.fieldName}\"; filename=\"${file.fileName}\"$crlf"
+                    .toByteArray(Charsets.UTF_8)
+            )
+            out.write("Content-Type: ${file.mimeType}$crlf$crlf".toByteArray(Charsets.UTF_8))
+            out.write(file.bytes)
+            out.write(crlf.toByteArray(Charsets.UTF_8))
+        }
         out.write("--$boundary--$crlf".toByteArray(Charsets.UTF_8))
         return out.toByteArray()
     }
@@ -238,8 +262,9 @@ object TelegramBotApiUploader {
         }
 
     /**
-     * Creates a new animated sticker set using the first `.tgs` file and appends the remaining
-     * `.tgs` files sequentially one by one, handling HTTP 429 `retry_after` automatically.
+     * Creates a new animated sticker set packing up to [MAX_INITIAL_STICKERS] (50) `.tgs` files
+     * into a single `createNewStickerSet` HTTP request (avoiding `addStickerToSet` flood waits),
+     * then appends any remaining stickers sequentially with HTTP 429 `retry_after` handling.
      */
     suspend fun uploadAnimatedBatch(
         token: String,
@@ -249,7 +274,8 @@ object TelegramBotApiUploader {
         batchSlug: String,
         tgsItems: List<Pair<File, StickerEntry>>,
         onProgress: (done: Int, total: Int, status: String) -> Unit,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        onPackCreated: ((shortName: String, shareUrl: String) -> Unit)? = null
     ): UploadResult = withContext(Dispatchers.IO) {
         val cleanToken = token.trim()
         require(cleanToken.isNotEmpty()) { "Bot token is required." }
@@ -259,28 +285,41 @@ object TelegramBotApiUploader {
         val safeTitle = packTitle.trim().take(64).ifBlank { "Clawd Stickers" }
         val total = tgsItems.size
 
-        // 1. Create the sticker set with the first sticker (retry once on short-name collision)
-        val firstPair = tgsItems[0]
-        val firstBytes = firstPair.first.readBytes()
+        // 1. Pack up to 50 stickers into one createNewStickerSet request (retry once on name collision)
+        val initialCount = minOf(tgsItems.size, MAX_INITIAL_STICKERS)
+        val stickersArr = JSONArray()
+        val initialFiles = ArrayList<MultipartFile>(initialCount)
+        for (i in 0 until initialCount) {
+            val (tgsFile, entry) = tgsItems[i]
+            val key = "s$i"
+            stickersArr.put(buildInputStickerJson(key, entry.emoji, "animated"))
+            initialFiles.add(
+                MultipartFile(
+                    fieldName = key,
+                    fileName = "$key.tgs",
+                    mimeType = "application/x-tgsticker",
+                    bytes = tgsFile.readBytes()
+                )
+            )
+        }
+        val stickersJson = stickersArr.toString()
+
         var shortName = buildShortName("clawd_$batchSlug", botUsername, randomHex4())
         var created = false
         for (attempt in 0..1) {
             if (isCancelled()) throw CancellationException("Upload cancelled")
-            onProgress(0, total, "Creating pack (1/$total)…")
-            val stickersArr = JSONArray()
-                .put(buildInputStickerJson("s0", firstPair.second.emoji, "animated"))
-                .toString()
+            onProgress(0, total, "Uploading $initialCount/$total stickers in 1 request…")
             val fields = linkedMapOf(
                 "user_id" to userId.toString(),
                 "name" to shortName,
                 "title" to safeTitle,
                 "sticker_type" to "regular",
-                "stickers" to stickersArr
+                "stickers" to stickersJson
             )
             val resp = callMultipartWithRetry(
                 url = "${API_BASE}$cleanToken/createNewStickerSet",
                 fields = fields,
-                fileBytes = firstBytes,
+                files = initialFiles,
                 doneCount = 0,
                 total = total,
                 onProgress = onProgress,
@@ -307,11 +346,14 @@ object TelegramBotApiUploader {
             throw IllegalStateException("Failed to create sticker pack.")
         }
 
-        var uploaded = 1
+        val shareUrl = "https://t.me/addstickers/$shortName"
+        onPackCreated?.invoke(shortName, shareUrl)
+
+        var uploaded = initialCount
         onProgress(uploaded, total, "Uploaded $uploaded/$total")
 
-        // 2. Add remaining stickers sequentially one by one
-        for (i in 1 until tgsItems.size) {
+        // 2. Append any remaining stickers (>50) sequentially one by one
+        for (i in initialCount until tgsItems.size) {
             if (isCancelled()) throw CancellationException("Upload cancelled")
             delay(INTER_STICKER_DELAY_MS)
             if (isCancelled()) throw CancellationException("Upload cancelled")
@@ -327,7 +369,7 @@ object TelegramBotApiUploader {
             val resp = callMultipartWithRetry(
                 url = "${API_BASE}$cleanToken/addStickerToSet",
                 fields = fields,
-                fileBytes = bytes,
+                files = listOf(MultipartFile("s0", "sticker.tgs", "application/x-tgsticker", bytes)),
                 doneCount = uploaded,
                 total = total,
                 onProgress = onProgress,
@@ -351,7 +393,7 @@ object TelegramBotApiUploader {
 
         UploadResult(
             shortName = shortName,
-            shareUrl = "https://t.me/addstickers/$shortName",
+            shareUrl = shareUrl,
             uploadedCount = uploaded
         )
     }
@@ -359,7 +401,7 @@ object TelegramBotApiUploader {
     private suspend fun callMultipartWithRetry(
         url: String,
         fields: Map<String, String>,
-        fileBytes: ByteArray,
+        files: List<MultipartFile>,
         doneCount: Int,
         total: Int,
         onProgress: (done: Int, total: Int, status: String) -> Unit,
@@ -372,10 +414,7 @@ object TelegramBotApiUploader {
             val body = buildMultipartBody(
                 boundary = boundary,
                 fields = fields,
-                fileFieldName = "s0",
-                fileName = "sticker.tgs",
-                fileMimeType = "application/x-tgsticker",
-                fileBytes = fileBytes
+                files = files
             )
             val resp = httpPostMultipart(url, boundary, body)
             if (resp.httpCode != 429 || attempt >= MAX_RATE_LIMIT_RETRIES) {

@@ -36,18 +36,18 @@ class TelegramExportAndBotApiTest {
     }
 
     @Test
-    fun buildBatches120Splits408Into4PacksAndKeepsPackIds() {
+    fun buildBatches50Splits408Into9PacksAndKeepsPackIds() {
         val batches = TelegramExporter.buildBatches(
             fakePacks(408),
             maxPerPack = TelegramExporter.MAX_BOT_API_STICKERS_PER_PACK,
             idPrefix = "tg_bot",
             titlePrefix = "Clawd Animated"
         )
-        assertEquals(4, batches.size)
-        assertEquals(listOf(120, 120, 120, 48), batches.map { it.stickers.size })
+        assertEquals(9, batches.size)
+        assertEquals(listOf(50, 50, 50, 50, 50, 50, 50, 50, 8), batches.map { it.stickers.size })
         assertEquals("tg_bot_01", batches[0].id)
-        assertEquals("Clawd Animated 1/4", batches[0].title)
-        assertEquals(120, batches[0].items.size)
+        assertEquals("Clawd Animated 1/9", batches[0].title)
+        assertEquals(50, batches[0].items.size)
         assertEquals("clawd_01", batches[0].items[0].packId)
         assertEquals("clawd_02", batches[0].items[30].packId)
     }
@@ -150,5 +150,25 @@ class TelegramExportAndBotApiTest {
         assertTrue(text.contains("name=\"s0\"; filename=\"sticker.tgs\""))
         assertTrue(text.contains("Content-Type: application/x-tgsticker"))
         assertTrue(text.endsWith("------TestBoundary--\r\n"))
+    }
+
+    @Test
+    fun buildMultipartBodySupportsMultipleAttachments() {
+        val files = listOf(
+            TelegramBotApiUploader.MultipartFile("s0", "s0.tgs", "application/x-tgsticker", byteArrayOf(0x1f, 0x8b.toByte(), 0x01)),
+            TelegramBotApiUploader.MultipartFile("s1", "s1.tgs", "application/x-tgsticker", byteArrayOf(0x1f, 0x8b.toByte(), 0x02)),
+            TelegramBotApiUploader.MultipartFile("s2", "s2.tgs", "application/x-tgsticker", byteArrayOf(0x1f, 0x8b.toByte(), 0x03))
+        )
+        val body = TelegramBotApiUploader.buildMultipartBody(
+            boundary = "----MultiBoundary",
+            fields = linkedMapOf("user_id" to "42", "stickers" to "[]"),
+            files = files
+        )
+        val text = body.toString(Charsets.ISO_8859_1)
+        assertTrue(text.contains("name=\"user_id\"\r\n\r\n42\r\n"))
+        assertTrue(text.contains("name=\"s0\"; filename=\"s0.tgs\""))
+        assertTrue(text.contains("name=\"s1\"; filename=\"s1.tgs\""))
+        assertTrue(text.contains("name=\"s2\"; filename=\"s2.tgs\""))
+        assertTrue(text.endsWith("------MultiBoundary--\r\n"))
     }
 }
