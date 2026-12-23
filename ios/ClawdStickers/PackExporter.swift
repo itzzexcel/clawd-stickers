@@ -33,7 +33,7 @@ enum PackExporter {
         ),
         OfficialTelegramPack(
             id: "official_tg_2",
-            title = "Clawd 400 · 2/4",
+            title: "Clawd 400 · 2/4",
             subtitle: "120 animated · Daily life, Coding, Sports",
             count: 120,
             url: "https://t.me/addstickers/clawd_400_2_by_Clawd_stickers_exc_bot"
@@ -42,7 +42,7 @@ enum PackExporter {
             id: "official_tg_3",
             title: "Clawd 400 · 3/4",
             subtitle: "120 animated · Sports, Costumes, Seasons",
-            count = 120,
+            count: 120,
             url: "https://t.me/addstickers/clawd_400_3_by_Clawd_stickers_exc_bot"
         ),
         OfficialTelegramPack(

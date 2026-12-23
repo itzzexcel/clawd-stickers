@@ -180,7 +180,6 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showTelegramBatches) {
                 let batches = PackExporter.buildTelegramBatches(from: packs)
-                let totalCount = packs.reduce(0) { $0 + $1.stickers.count }
                 NavigationStack {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
